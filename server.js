@@ -1,0 +1,110 @@
+const http = require('http');
+const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const pty = require('node-pty');
+const { WebSocketServer } = require('ws');
+const { createMonitor } = require('./monitoring');
+const v2 = require('./v2');
+const host = process.env.HOST || '127.0.0.1', port = Number(process.env.PORT || 3003);
+function docker(args) { return new Promise((resolve, reject) => execFile('docker', args, {timeout: 120000, maxBuffer: 10 * 1024 * 1024}, (err, stdout, stderr) => err ? reject(new Error((stderr || err.message).trim())) : resolve(args[0] === 'logs' ? stdout + stderr : stdout))); }
+function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x)) : []; }
+function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(data)); }
+const monitor=createMonitor(docker,lines);
+monitor.sample();
+setInterval(()=>monitor.sample(),15000);
+const server = http.createServer(async (req,res) => {
+  const url = new URL(req.url, `http://${host}:${port}`);
+  if (url.pathname.startsWith('/api/')) {
+    if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${port}` && req.headers.origin !== `http://localhost:${port}`) return json(res,403,{error:'Origin ruxsat etilmagan'});
+    try {
+      if(req.method==='GET' && url.pathname==='/api/v2/contexts') return json(res,200,{contexts:lines(await docker(['context','ls','--format','{{json .}}'])),selected:process.env.DOCKER_CONTEXT||'default'});
+      if(req.method==='POST' && url.pathname==='/api/v2/contexts/select'){
+        let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('So‘rov juda katta')}
+        const {name}=JSON.parse(body);if(typeof name!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(name))return json(res,400,{error:'Context nomi noto‘g‘ri'});
+        const contexts=lines(await docker(['context','ls','--format','{{json .}}']));if(!contexts.some(c=>c.Name===name))return json(res,404,{error:'Context topilmadi'});
+        await docker(['--context',name,'info','--format','{{.ServerVersion}}']);process.env.DOCKER_CONTEXT=name;monitor.reset();monitor.sample();return json(res,200,{selected:name});
+      }
+      if (url.pathname.startsWith('/api/v2/') && await v2.handle(req,url,docker,lines,json,res)) return;
+      if (req.method === 'GET' && url.pathname === '/api/status') { const [info, containers, images, volumes, unusedVolumes] = await Promise.all([docker(['info','--format','{{json .}}']),docker(['ps','-a','--format','{{json .}}']),docker(['images','--format','{{json .}}']),docker(['volume','ls','--format','{{json .}}']),docker(['volume','ls','-q','--filter','dangling=true'])]); const unused=new Set(unusedVolumes.trim().split('\n').filter(Boolean)); return json(res,200,{info:JSON.parse(info),containers:lines(containers),images:lines(images),volumes:lines(volumes).map(v=>({...v,Unused:unused.has(v.Name)}))}); }
+      if (req.method === 'GET' && url.pathname === '/api/monitoring') return json(res,200,monitor.snapshot());
+      if (req.method === 'GET' && url.pathname === '/api/storage') {
+        const df=JSON.parse(await docker(['system','df','-v','--format','{{json .}}']));
+        return json(res,200,{images:(df.Images||[]).map(x=>({id:x.ID,repository:x.Repository,tag:x.Tag,unused:x.Containers==='0'})),volumes:(df.Volumes||[]).map(x=>({name:x.Name,size:x.Size}))});
+      }
+      if (req.method === 'POST' && url.pathname === '/api/storage/remove') {
+        let body=''; for await(const chunk of req){body+=chunk;if(body.length>65536)throw Error('So‘rov juda katta')}
+        const {type,items}=JSON.parse(body);if(!['images','volumes'].includes(type)||!Array.isArray(items)||!items.length||items.length>100||items.some(x=>typeof x!=='string'||!/^[-a-zA-Z0-9_.:]{1,255}$/.test(x)))return json(res,400,{error:'Noto‘g‘ri tanlov'});
+        const df=JSON.parse(await docker(['system','df','-v','--format','{{json .}}']));
+        const available=type==='images'?new Set((df.Images||[]).filter(x=>x.Containers==='0').map(x=>x.ID.replace(/^sha256:/,'').slice(0,12))):new Set((await docker(['volume','ls','-q','--filter','dangling=true'])).trim().split('\n'));
+        if(items.some(x=>!available.has(x)))return json(res,409,{error:'Tanlovdagi resurs ishlatilmoqda yoki mavjud emas; ro‘yxatni yangilang'});
+        const results=[];for(const id of [...new Set(items)]){try{await docker(type==='images'?['image','rm',id]:['volume','rm',id]);results.push({id,ok:true})}catch(e){results.push({id,ok:false,error:e.message})}}
+        return json(res,200,{results});
+      }
+      if (req.method === 'GET' && url.pathname === '/api/stats') {
+        return json(res,200,{stats:lines(await docker(['stats','--no-stream','--format','{{json .}}']))});
+      }
+      const inspectMatch = url.pathname.match(/^\/api\/containers\/([^/]+)\/inspect$/);
+      if (req.method === 'GET' && inspectMatch) {
+        const id = decodeURIComponent(inspectMatch[1]);
+        if (!/^[a-f0-9]{12,64}$/.test(id)) return json(res,400,{error:'Noto‘g‘ri identifikator'});
+        const c=JSON.parse(await docker(['inspect',id]))[0]; return json(res,200,{container:{Id:c.Id,Name:c.Name,Created:c.Created,State:c.State,Image:c.Config.Image,Ports:c.NetworkSettings.Ports,Networks:Object.keys(c.NetworkSettings.Networks||{}),Mounts:c.Mounts.map(m=>({Type:m.Type,Name:m.Name,Source:m.Source,Destination:m.Destination,Mode:m.Mode}))}});
+      }
+      const projectLogs = url.pathname.match(/^\/api\/projects\/([^/]+)\/logs$/);
+      if (req.method === 'GET' && projectLogs) {
+        const project=decodeURIComponent(projectLogs[1]);
+        if (!/^[a-z0-9][a-z0-9_-]{0,127}$/.test(project)) return json(res,400,{error:'Loyiha nomi noto‘g‘ri'});
+        const containers=lines(await docker(['ps','-a','--filter',`label=com.docker.compose.project=${project}`,'--format','{{json .}}']));
+        if (!containers.length) return json(res,404,{error:'Loyiha topilmadi'});
+        const logs=await Promise.all(containers.map(async c=>({name:c.Names,output:await docker(['logs','--timestamps','--tail','100',c.ID]).catch(e=>e.message)})));
+        const entries=[]; for(const log of logs){let lastTime='';for(const line of log.output.split('\n')){if(!line)continue;const match=line.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)\s?(.*)$/);if(match)lastTime=match[1];entries.push({time:lastTime,name:log.name,text:match?match[2]:line,index:entries.length})}} entries.sort((a,b)=>a.time.localeCompare(b.time)||a.index-b.index); return json(res,200,{logs,entries});
+      }
+      const projectMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/(start|stop|restart)$/);
+      if (projectMatch && req.method === 'POST') {
+        const project = decodeURIComponent(projectMatch[1]), action = projectMatch[2];
+        if (!/^[a-z0-9][a-z0-9_-]{0,127}$/.test(project)) return json(res,400,{error:'Loyiha nomi noto‘g‘ri'});
+        const all = lines(await docker(['ps','-a','--filter',`label=com.docker.compose.project=${project}`,'--format','{{json .}}']));
+        const targets = all.filter(c => action === 'start' ? c.State !== 'running' : c.State === 'running').map(c => c.ID);
+        if (!all.length) return json(res,404,{error:'Loyiha topilmadi'});
+        if (!targets.length) return json(res,200,{output:'Mos konteynerlar yo‘q',count:0});
+        const results=[];
+        for(const id of targets){try{await docker([action,id]);results.push({id,ok:true})}catch(e){results.push({id,ok:false,error:e.message})}}
+        return json(res,200,{count:results.filter(x=>x.ok).length,results});
+      }
+      const match = url.pathname.match(/^\/api\/(containers|images|volumes)\/([^/]+)\/(start|stop|restart|remove|logs)$/);
+      if (match) {
+        const [,type,raw,action] = match; const id = decodeURIComponent(raw);
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(id)) throw Error('Noto‘g‘ri identifikator');
+        if (type === 'containers' && action === 'logs' && req.method === 'GET') return json(res,200,{output:await docker(['logs','--timestamps','--tail','200',id])});
+        if (req.method !== 'POST') return json(res,405,{error:'Method not allowed'});
+        const commands = {containers:{start:['start'],stop:['stop'],restart:['restart'],remove:['rm']},images:{remove:['image','rm']},volumes:{remove:['volume','rm']}};
+        if (!commands[type]?.[action]) return json(res,400,{error:'Amal mavjud emas'});
+        return json(res,200,{output:await docker([...commands[type][action],id])});
+      }
+      if (req.method === 'POST' && url.pathname === '/api/pull') { let body=''; for await (const chunk of req) { body += chunk; if(body.length>4096) throw Error('So‘rov juda katta'); } const {image} = JSON.parse(body); if(typeof image !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,255}$/.test(image)) throw Error('Image nomi noto‘g‘ri'); return json(res,200,{output:await docker(['pull',image])}); }
+      return json(res,404,{error:'Topilmadi'});
+    } catch(e) { return json(res,500,{error:e.message}); }
+  }
+  const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
+  if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)})}
+  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
+  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript'};
+  fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)});
+});
+const sockets = new WebSocketServer({noServer:true,maxPayload:65536});
+server.on('upgrade',async(req,socket,head)=>{
+  const origin=req.headers.origin;
+  if(![`http://127.0.0.1:${port}`,`http://localhost:${port}`].includes(origin)){socket.destroy();return}
+  const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
+  if(!match){socket.destroy();return}
+  try {const state=await docker(['inspect','--format','{{.State.Running}}',match[1]]);if(state.trim()!=='true'){socket.destroy();return}}
+  catch{socket.destroy();return}
+  sockets.handleUpgrade(req,socket,head,ws=>{
+    let terminal;try{terminal=pty.spawn('docker',['exec','-it',match[1],'sh','-c','if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'],{name:'xterm-256color',cols:80,rows:24,env:process.env})}catch(e){ws.close(1011,'Terminal ishga tushmadi');return}
+    terminal.onData(data=>{if(ws.readyState===ws.OPEN)ws.send(JSON.stringify({type:'data',data}))});
+    terminal.onExit(({exitCode})=>{if(ws.readyState===ws.OPEN){ws.send(JSON.stringify({type:'exit',exitCode}));ws.close()}});
+    ws.on('message',raw=>{try{const msg=JSON.parse(raw.toString());if(msg.type==='input'&&typeof msg.data==='string'&&msg.data.length<=32768)terminal.write(msg.data);if(msg.type==='resize'&&Number.isInteger(msg.cols)&&Number.isInteger(msg.rows)&&msg.cols>=2&&msg.cols<=500&&msg.rows>=2&&msg.rows<=300)terminal.resize(msg.cols,msg.rows)}catch{}});
+    ws.on('close',()=>{try{terminal.kill()}catch{}});ws.on('error',()=>{try{terminal.kill()}catch{}});
+  });
+});
+server.listen(port,host,()=>console.log(`Docker Dashboard: http://${host}:${port}`));

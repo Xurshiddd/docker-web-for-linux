@@ -1,0 +1,16 @@
+services:
+  dashboard:
+    build:
+      context: .
+      network: host
+    image: local-docker-dashboard:2.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3003:3003"
+    environment:
+      PROJECTS_ROOT: ${PWD}/projects
+      HOST: 0.0.0.0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${HOME}/.docker/contexts:/root/.docker/contexts:ro
+      - ${PWD}/projects:${PWD}/projects
