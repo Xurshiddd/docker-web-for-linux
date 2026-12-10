@@ -1,20 +1,27 @@
-# Docker Dashboard v2.0
+# Docker Dashboard
 
-Linux uchun mahalliy Docker boshqaruv paneli. Docker Engine va Compose kerak.
+Docker Engine va Compose uchun bitta egali boshqaruv paneli. Panel Linux serverda bevosita systemd xizmati sifatida ishlaydi; Caddy HTTPS ulanishlarini qabul qiladi.
+
+## Serverga o‘rnatish
+
+Node.js 20+, Docker, tar, make, g++ va python3 kerak. Domen DNS yozuvini serverga yo‘naltiring, so‘ng loyiha katalogida:
 
 ```bash
-mkdir -p "$HOME/.docker/contexts"
-docker compose up -d --build
+sudo bash deploy/install.sh panel.example.com
+sudo -u dockerdash env DATA_DIR=/var/lib/docker-dashboard node /opt/docker-dashboard/auth.js setup
+sudo systemctl restart docker-dashboard
 ```
 
-Panel: http://localhost:3003. Konteyner faqat `127.0.0.1:3003` manzilida e’lon qilinadi. Docker socket o‘rnatilganligi sababli panel Docker daemon ustidan to‘liq vakolatga ega. Panelda alohida login yoki foydalanuvchi rollari yo‘q; uni umumiy yoki internetga ochiq tarmoqqa chiqarmang.
+`deploy/Caddyfile.example` faylidan foydalanib domenni Caddy’da sozlang va Caddy’ni qayta yuklang. Tarmoq ekranida faqat 22, 80 va 443 portlarini oching; 3003 portini internetga ochmang. `/etc/docker-dashboard.env` da `PUBLIC_ORIGIN` haqiqiy HTTPS manzilga mos bo‘lsin. O‘rnatish skriptini yangilash uchun qayta ishga tushirish mumkin; mavjud sozlamalar saqlanadi.
 
-Loyihalar, konteynerlar, image, volume va tarmoqlarni ko‘rish va boshqarish, terminal va loglardan foydalanish, CPU/RAM tarixi va bildirishnomalarni ko‘rish mumkin. Compose YAML orqali loyiha yaratish va panel orqali yaratilgan loyihalarning YAML fayllarini o‘zgartirish mumkin. Ular `projects/` ichida saqlanadi. Konteyner yaratish oynasi image, port, volume, environment va tarmoqni qabul qiladi.
+Sozlash vaqtida login, kamida 12 belgili parol va authenticator ilovasidagi 2FA kodi kiritiladi. 2FA’ni yoqib qoldiring. Sozlamani o‘zgartirgach xizmatni qayta ishga tushiring. Sessiyalar xizmat qayta ishga tushganda tugaydi.
 
-Volume fayllari dastlabki uch darajagacha ko‘riladi, `.tar.gz` backup olinadi va faqat bo‘sh volume’ga tiklanadi. Tiklash uchun arxiv 100 MB dan, ochilgan fayllar 1 GB dan katta bo‘lmasligi kerak; symlink va maxsus fayllar qabul qilinmaydi. Backup/browse uchun `alpine:3.21` image’i kerak.
+## Backuplar
 
-Docker context tanlovi konteynerga o‘qish uchun ulangan `~/.docker/contexts` dagi mavjud context’lardan foydalanadi. SSH context uchun qo‘shimcha SSH dasturi va kalit sozlamalari kerak bo‘lishi mumkin. Context butun panelga ta’sir qiladi va panel qayta ishga tushganda default holatga qaytadi. Masofaviy daemonlarda Compose’ning mahalliy bind mount yo‘llari va volume yordamchilari daemon tomonida ham mavjud bo‘lishi kerak; ular tekshirilmagan.
+Backuplar bo‘limida volume, ishlayotgan ma’lumotlar bazasi yoki Compose loyihasi uchun serverda backup yarating, kompyuteringizga yuklab oling va joy bo‘shatish uchun serverdagi nusxani o‘chiring. Loyiha arxividagi `manifest.json` muvaffaqiyatli, o‘tkazib yuborilgan va xatoli elementlarni ko‘rsatadi. Ma’lumotlar bazasi dump’i ishlayotgan bazaning oddiy volume nusxasidan izchilroq; tiklashni alohida tekshiring. Backup fayllari `/var/lib/docker-dashboard/backups` da saqlanadi; `BACKUP_DIR` orqali o‘zgartirish mumkin.
 
-CPU va RAM namunalari 15 soniyada olinadi; oxirgi 240 ta namuna va 200 ta hodisa dastur xotirasida saqlanadi. Brauzer bildirishnomalari sahifa ochiq va ruxsat berilgan paytda ishlaydi. Sevimlilar va ko‘rinish sozlamalari brauzerda saqlanadi.
+## Xavfsizlik
 
-Panelni to‘xtatish: `docker compose stop`. Yangi o‘zgarishlardan keyin: `docker compose up -d --build`.
+Docker socket’ga kirish host’da root vakolatiga teng. Panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llang, doim HTTPS ortida saqlang. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Audit jurnali serverdagi ma’lumotlar katalogida saqlanadi. Docker context butun panelga ta’sir qiladi; masofaviy daemonlarda host bind yo‘llari daemon tomonida mavjud bo‘lishi kerak.
+
+Mahalliy konteyner rejimi ham mavjud: `docker compose up -d --build`. Unda autentifikatsiyani alohida sozlash va oddiy HTTP uchun `COOKIE_SECURE=0` ni belgilash kerak; serverga tavsiya etilgan usul yuqoridagi systemd o‘rnatishidir.

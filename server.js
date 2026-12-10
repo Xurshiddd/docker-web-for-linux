@@ -5,8 +5,9 @@ const path = require('path');
 const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const { createMonitor } = require('./monitoring');
-const v2 = require('./v2');
+const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
 const host = process.env.HOST || '127.0.0.1', port = Number(process.env.PORT || 3003);
+const allowedOrigins=new Set([...(process.env.PUBLIC_ORIGIN||'').split(',').map(x=>x.trim()).filter(Boolean),`http://127.0.0.1:${port}`,`http://localhost:${port}`]);
 function docker(args) { return new Promise((resolve, reject) => execFile('docker', args, {timeout: 120000, maxBuffer: 10 * 1024 * 1024}, (err, stdout, stderr) => err ? reject(new Error((stderr || err.message).trim())) : resolve(args[0] === 'logs' ? stdout + stderr : stdout))); }
 function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x)) : []; }
 function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(data)); }
@@ -15,9 +16,17 @@ monitor.sample();
 setInterval(()=>monitor.sample(),15000);
 const server = http.createServer(async (req,res) => {
   const url = new URL(req.url, `http://${host}:${port}`);
-  if (url.pathname.startsWith('/api/')) {
-    if (req.headers.origin && req.headers.origin !== `http://127.0.0.1:${port}` && req.headers.origin !== `http://localhost:${port}`) return json(res,403,{error:'Origin ruxsat etilmagan'});
-    try {
+  res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
+  const isApi=url.pathname.startsWith('/api/'), origin=req.headers.origin;
+  if((origin&&!allowedOrigins.has(origin))||(isApi&&!['GET','HEAD'].includes(req.method)&&!allowedOrigins.has(origin)))return json(res,403,{error:'Origin ruxsat etilmagan'});
+  try {
+    if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
+    const publicPage=req.method==='GET'&&['/login','/login.js','/style.css'].includes(url.pathname);
+    if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
+    if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
+    if(isApi){
+      if(await backups.handle(req,res,url,json,docker,lines))return;
+      if(req.method==='GET'&&url.pathname==='/api/audit')return json(res,200,{entries:await auth.readAudit(300)});
       if(req.method==='GET' && url.pathname==='/api/v2/contexts') return json(res,200,{contexts:lines(await docker(['context','ls','--format','{{json .}}'])),selected:process.env.DOCKER_CONTEXT||'default'});
       if(req.method==='POST' && url.pathname==='/api/v2/contexts/select'){
         let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('So‘rov juda katta')}
@@ -83,24 +92,25 @@ const server = http.createServer(async (req,res) => {
       }
       if (req.method === 'POST' && url.pathname === '/api/pull') { let body=''; for await (const chunk of req) { body += chunk; if(body.length>4096) throw Error('So‘rov juda katta'); } const {image} = JSON.parse(body); if(typeof image !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,255}$/.test(image)) throw Error('Image nomi noto‘g‘ri'); return json(res,200,{output:await docker(['pull',image])}); }
       return json(res,404,{error:'Topilmadi'});
-    } catch(e) { return json(res,500,{error:e.message}); }
-  }
+    }
   const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
   if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)})}
-  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
-  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript'};
+  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/login','/login.js'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
+  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','login.html':'text/html','login.js':'text/javascript'};
   fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)});
+  } catch(e) { if(!res.headersSent)json(res,500,{error:e.message});else res.destroy(); }
 });
 const sockets = new WebSocketServer({noServer:true,maxPayload:65536});
 server.on('upgrade',async(req,socket,head)=>{
   const origin=req.headers.origin;
-  if(![`http://127.0.0.1:${port}`,`http://localhost:${port}`].includes(origin)){socket.destroy();return}
+  if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
   if(!match){socket.destroy();return}
   try {const state=await docker(['inspect','--format','{{.State.Running}}',match[1]]);if(state.trim()!=='true'){socket.destroy();return}}
   catch{socket.destroy();return}
   sockets.handleUpgrade(req,socket,head,ws=>{
     let terminal;try{terminal=pty.spawn('docker',['exec','-it',match[1],'sh','-c','if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'],{name:'xterm-256color',cols:80,rows:24,env:process.env})}catch(e){ws.close(1011,'Terminal ishga tushmadi');return}
+    auth.audit(req,'terminal.open',{container:match[1]});
     terminal.onData(data=>{if(ws.readyState===ws.OPEN)ws.send(JSON.stringify({type:'data',data}))});
     terminal.onExit(({exitCode})=>{if(ws.readyState===ws.OPEN){ws.send(JSON.stringify({type:'exit',exitCode}));ws.close()}});
     ws.on('message',raw=>{try{const msg=JSON.parse(raw.toString());if(msg.type==='input'&&typeof msg.data==='string'&&msg.data.length<=32768)terminal.write(msg.data);if(msg.type==='resize'&&Number.isInteger(msg.cols)&&Number.isInteger(msg.rows)&&msg.cols>=2&&msg.cols<=500&&msg.rows>=2&&msg.rows<=300)terminal.resize(msg.cols,msg.rows)}catch{}});

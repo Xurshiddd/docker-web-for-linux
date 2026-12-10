@@ -1,0 +1,4 @@
+'use strict';
+const form=document.getElementById('login'),error=document.getElementById('error');
+fetch('/api/auth/status').then(r=>r.json()).then(s=>{if(s.loggedIn)return location.replace('/');document.getElementById('setup').hidden=s.configured;document.getElementById('code-label').hidden=!s.totp;form.elements.code.required=s.totp;if(!s.configured)form.querySelector('button').disabled=true}).catch(()=>error.textContent='Panel holatini olib bo‘lmadi');
+form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector('button');button.disabled=true;error.textContent='';try{const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:form.elements.username.value,password:form.elements.password.value,code:form.elements.code.value})}),d=await r.json();if(!r.ok)throw Error(d.error);location.replace('/')}catch(e){error.textContent=e.message||'Kirishda xato'}finally{button.disabled=false}};

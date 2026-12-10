@@ -5,7 +5,7 @@ COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
-COPY server.js monitoring.js v2.js volume-restore.py ./
+COPY server.js monitoring.js v2.js auth.js backups.js volume-restore.py ./
 COPY public ./public
 ENV HOST=0.0.0.0 PORT=3003
 EXPOSE 3003

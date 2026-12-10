@@ -1,0 +1,19 @@
+[Unit]
+Description=Docker boshqaruv paneli
+After=network.target docker.service
+Requires=docker.service
+[Service]
+Type=simple
+User=dockerdash
+SupplementaryGroups=docker
+WorkingDirectory=/opt/docker-dashboard
+EnvironmentFile=/etc/docker-dashboard.env
+ExecStart=/usr/bin/node /opt/docker-dashboard/server.js
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/var/lib/docker-dashboard
+[Install]
+WantedBy=multi-user.target
