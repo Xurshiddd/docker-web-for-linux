@@ -203,4 +203,4 @@ async function setup() {
 }
 if (require.main === module) { if (process.argv[2] === 'setup') setup(); else console.log('Foydalanish: node auth.js setup'); }
 
-module.exports = { sudoActive, requireSudo, handle, getSession, audit, readAudit, clientIp, dataDir, hashPassword, verifyPassword, verifyTotp, hotp, base32Encode, base32Decode };
+module.exports = { totpEnabled:()=>!!loadConfig()?.totpSecret, sudoActive, requireSudo, handle, getSession, audit, readAudit, clientIp, dataDir, hashPassword, verifyPassword, verifyTotp, hotp, base32Encode, base32Decode };

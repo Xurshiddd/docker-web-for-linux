@@ -12,6 +12,7 @@ function docker(args) { return new Promise((resolve, reject) => execFile('docker
 function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x)) : []; }
 function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(data)); }
 const hostmetrics=require('./hostmetrics'), hostmanage=require('./hostmanage'), {hostExec,hostSpawnArgs}=require('./hostexec');
+const security=require('./security').createSecurity();
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
 hostSampler.load().then(()=>hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message));
 setInterval(()=>hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message)),15000);
@@ -29,6 +30,8 @@ const server = http.createServer(async (req,res) => {
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
+      if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(await security.handle(req,res,url,json,auth))return;
       if(await backups.handle(req,res,url,json,docker,lines))return;
       if(req.method==='GET'&&url.pathname==='/api/host/services')return json(res,200,{services:await hostmanage.services()});
       if(req.method==='GET'&&url.pathname==='/api/host/timers')return json(res,200,{timers:await hostmanage.timers()});
