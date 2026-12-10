@@ -58,11 +58,15 @@ function cookie(value, maxAge) { return `${COOKIE}=${value}; Path=/; HttpOnly; S
 
 function audit(req, action, extra = {}) {
   const line = JSON.stringify({ time: new Date().toISOString(), ip: req ? clientIp(req) : '', action, ...extra }) + '\n';
-  fs.appendFile(auditFile, line, { mode: 0o600 }, () => {});
+  try { require('./log-storage').append(auditFile, line); } catch (e) { console.error('Audit:', e.message); }
 }
 async function readAudit(limit = 300) {
-  try { const text = await fs.promises.readFile(auditFile, 'utf8'); return text.trim().split('\n').slice(-limit).reverse().map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); }
-  catch { return []; }
+  const rows = [];
+  for (const file of [auditFile, auditFile + '.1']) {
+    if (rows.length >= limit) break;
+    try { const text = await fs.promises.readFile(file, 'utf8'); for (const line of text.trim().split('\n').reverse()) { try { rows.push(JSON.parse(line)); } catch {} if (rows.length >= limit) break; } } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+  return rows;
 }
 
 function getSession(req) {

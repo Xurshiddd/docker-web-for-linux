@@ -6,6 +6,10 @@ const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const { createMonitor } = require('./monitoring');
 const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
+const version = require('./package.json').version;
+const pending = new Set();
+function track(p) { pending.add(p); p.finally(()=>pending.delete(p)).catch(()=>{}); return p; }
+let shuttingDown = false;
 const host = process.env.HOST || '127.0.0.1', port = Number(process.env.PORT || 3003);
 const allowedOrigins=new Set([...(process.env.PUBLIC_ORIGIN||'').split(',').map(x=>x.trim()).filter(Boolean),`http://127.0.0.1:${port}`,`http://localhost:${port}`]);
 function docker(args) { return new Promise((resolve, reject) => execFile('docker', args, {timeout: 120000, maxBuffer: 10 * 1024 * 1024}, (err, stdout, stderr) => err ? reject(new Error((stderr || err.message).trim())) : resolve(args[0] === 'logs' ? stdout + stderr : stdout))); }
@@ -14,24 +18,25 @@ function json(res, status, data) { res.writeHead(status, {'Content-Type':'applic
 const hostmetrics=require('./hostmetrics'), hostmanage=require('./hostmanage'), {hostExec,hostSpawnArgs}=require('./hostexec');
 const security=require('./security').createSecurity();
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
-hostSampler.load().then(()=>hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message));
-setInterval(()=>hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message)),15000);
+track(hostSampler.load().then(()=>shuttingDown?null:hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message)));
+const hostTimer=setInterval(()=>track(hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message))),15000);
 const uptime=require('./uptime').createUptime(auth.dataDir);
 const monitor=createMonitor(docker,lines);
 const alerts=require('./alerts').createAlerts(auth.dataDir,{
   host:()=>hostSampler.snapshot(),
-  containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));await Promise.all(containers.filter(c=>c.State==='running').map(async c=>{try{const n=Number((await docker(['inspect','-f','{{.RestartCount}}',c.ID])).trim());if(Number.isFinite(n))c.RestartCount=n}catch{}}));return {containers,events:monitor.snapshot().events}},
+  containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));const want=containers.filter(c=>c.State==='running'||c.State==='exited'),apply=info=>{const c=want.find(x=>info.Id&&info.Id.startsWith(x.ID));if(!c)return;if(Number.isFinite(info.RestartCount))c.RestartCount=info.RestartCount;c.InspectState=info.State};const fmt='{"Id":{{json .Id}},"RestartCount":{{json .RestartCount}},"State":{{json .State}}}';for(let i=0;i<want.length;i+=100){const ids=want.slice(i,i+100).map(c=>c.ID);try{lines(await docker(['inspect','-f',fmt,...ids])).forEach(apply)}catch{await Promise.all(ids.map(async id=>{try{lines(await docker(['inspect','-f',fmt,id])).forEach(apply)}catch{}}))}}return {containers,events:monitor.snapshot().events}},
   systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
 });
 const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts});
-monitor.sample();
-setInterval(()=>monitor.sample(),15000);
+track(monitor.sample());
+const monitorTimer=setInterval(()=>track(monitor.sample()),15000);
 const server = http.createServer(async (req,res) => {
   const url = new URL(req.url, `http://${host}:${port}`);
   res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
   const isApi=url.pathname.startsWith('/api/'), origin=req.headers.origin;
   if((origin&&!allowedOrigins.has(origin))||(isApi&&!['GET','HEAD'].includes(req.method)&&!allowedOrigins.has(origin)))return json(res,403,{error:'Origin ruxsat etilmagan'});
   try {
+    if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,version});
     if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
     const publicPage=req.method==='GET'&&['/login','/login.js','/style.css'].includes(url.pathname);
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
@@ -131,22 +136,44 @@ const server = http.createServer(async (req,res) => {
 const sockets = new WebSocketServer({noServer:true,maxPayload:65536});
 server.on('upgrade',async(req,socket,head)=>{
   const origin=req.headers.origin;
+  if(shuttingDown){socket.destroy();return}
   if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
   const hostTerminal=url.pathname==='/api/host-terminal';
   if(!match&&!hostTerminal){socket.destroy();return}
   if(match)try {const state=await docker(['inspect','--format','{{.State.Running}}',match[1]]);if(state.trim()!=='true'){socket.destroy();return}}
   catch{socket.destroy();return}
+  if(shuttingDown){socket.destroy();return}
   sockets.handleUpgrade(req,socket,head,ws=>{
     if(hostTerminal&&!auth.sudoActive(auth.getSession(req))){ws.close(4403,'sudo');return}
     const started=Date.now();let idle;const resetIdle=()=>{clearTimeout(idle);idle=setTimeout(()=>ws.close(1000,'idle'),1800000)};
-    const hostArgs=hostTerminal?hostSpawnArgs(['/bin/sh','-c','command -v bash >/dev/null && exec bash -l || exec sh -l'],{tty:true}):null,hostName=hostArgs?hostArgs[hostArgs.indexOf('--name')+1]:null,removeHost=()=>{if(hostName)execFile('docker',['rm','-f',hostName],()=>{})};
+    const hostArgs=hostTerminal?hostSpawnArgs(['/bin/sh','-c','command -v bash >/dev/null && exec bash -l || exec sh -l'],{tty:true}):null,hostName=hostArgs?hostArgs[hostArgs.indexOf('--name')+1]:null,removeHost=()=>{if(hostName&&!removed){removed=true;track(new Promise(resolve=>execFile('docker',['rm','-f',hostName],{timeout:8000},()=>resolve())))}};let removed=false;
     let terminal;try{terminal=pty.spawn('docker',hostTerminal?hostArgs:['exec','-it',match[1],'sh','-c','if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'],{name:'xterm-256color',cols:80,rows:24,env:process.env})}catch(e){ws.close(1011,'Terminal ishga tushmadi');return}
+    const cleanup=()=>{clearTimeout(idle);try{terminal.kill()}catch{}removeHost()}; ws.cleanupTerminal=cleanup;
     if(hostTerminal){auth.audit(req,'host_terminal.open');resetIdle()}else auth.audit(req,'terminal.open',{container:match[1]});
     terminal.onData(data=>{if(ws.readyState===ws.OPEN)ws.send(JSON.stringify({type:'data',data}))});
     terminal.onExit(({exitCode})=>{if(ws.readyState===ws.OPEN){ws.send(JSON.stringify({type:'exit',exitCode}));ws.close()}});
     ws.on('message',raw=>{try{const msg=JSON.parse(raw.toString());if(msg.type==='input'&&typeof msg.data==='string'&&msg.data.length<=32768)(terminal.write(msg.data),hostTerminal&&resetIdle());if(msg.type==='resize'&&Number.isInteger(msg.cols)&&Number.isInteger(msg.rows)&&msg.cols>=2&&msg.cols<=500&&msg.rows>=2&&msg.rows<=300)terminal.resize(msg.cols,msg.rows)}catch{}});
-    ws.on('close',()=>{clearTimeout(idle);if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});try{terminal.kill()}catch{}removeHost()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
+    ws.on('close',()=>{if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});cleanup()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
 server.listen(port,host,()=>{alerts.start();backupScheduler.start();console.log(`Docker Dashboard: http://${host}:${port}`)});
+
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const hard = setTimeout(()=>process.exit(1), 10000); hard.unref();
+  clearInterval(hostTimer); clearInterval(monitorTimer);
+  alerts.stop(); uptime.close(); backupScheduler.stop();
+  const closed = new Promise(resolve=>server.close(resolve));
+  server.closeIdleConnections?.();
+  for (const ws of sockets.clients) { ws.cleanupTerminal?.(); ws.terminate(); }
+  await closed;
+  await Promise.allSettled([alerts.drain(), uptime.drain(), backups.drain(), ...pending]);
+  await backupScheduler.drain();
+  while (pending.size) await Promise.allSettled([...pending]);
+  clearTimeout(hard);
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

@@ -22,6 +22,22 @@ systemctl daemon-reload
 systemctl enable docker-dashboard
 docker pull alpine:3.21
 docker pull python:3.12-alpine
+if ! systemctl restart docker-dashboard; then
+  journalctl -u docker-dashboard -n 50 --no-pager >&2 || true
+  exit 1
+fi
+health_port=${PORT:-$(sed -n 's/^PORT=//p' /etc/docker-dashboard.env | tail -n 1)}
+health_port=${health_port:-3003}
+healthy=0
+for ((i=0; i<20; i++)); do
+  if curl -fsS --max-time 1 "http://127.0.0.1:${health_port}/api/health" >/dev/null; then healthy=1; break; fi
+  sleep 1
+done
+if (( ! healthy )); then
+  echo 'Xizmat ishga tushmadi' >&2
+  journalctl -u docker-dashboard -n 50 --no-pager >&2 || true
+  exit 1
+fi
 cat <<MSG
 Keyingi qadamlar:
   sudo -u dockerdash env DATA_DIR=/var/lib/docker-dashboard node /opt/docker-dashboard/auth.js setup
