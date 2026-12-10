@@ -11,7 +11,8 @@ const MAX_FAILS = 5, FAIL_WINDOW = 15 * 60e3, BLOCK_TIME = 15 * 60e3;
 const cookieSecure = process.env.COOKIE_SECURE !== '0';
 const trustProxy = process.env.TRUST_PROXY === '1';
 
-const sessions = new Map(), failures = new Map();
+const sessions = new Map(), failures = new Map(), tickets = new Map();
+const TICKET_LIFETIME = 5 * 60e3;
 let lastTotpStep = 0;
 
 function loadConfig() { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return null; } }
@@ -72,6 +73,15 @@ function getSession(req) {
   s.lastSeen = now; return { id, ...s };
 }
 
+function createSession(req, res, ip) {
+  failures.delete(ip);
+  const token = crypto.randomBytes(32).toString('base64url'), id = crypto.createHash('sha256').update(token).digest('hex');
+  sessions.set(id, { created: Date.now(), lastSeen: Date.now(), ip, userAgent: String(req.headers['user-agent'] || '').slice(0, 200) });
+  audit(req, 'login.success');
+  res.setHeader('Set-Cookie', cookie(token, SESSION_MAX / 1000));
+}
+function ticketHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
+
 function blocked(ip) { const f = failures.get(ip); return f && f.blockedUntil > Date.now() ? f.blockedUntil : 0; }
 function recordFailure(ip) {
   const now = Date.now(), f = failures.get(ip) || { times: [], blockedUntil: 0 };
@@ -80,7 +90,7 @@ function recordFailure(ip) {
   failures.set(ip, f);
   return f.blockedUntil > now;
 }
-setInterval(() => { const now = Date.now(); for (const [id, s] of sessions) if (now - s.lastSeen > SESSION_IDLE || now - s.created > SESSION_MAX) sessions.delete(id); for (const [ip, f] of failures) if (f.blockedUntil < now && !f.times.some(t => now - t < FAIL_WINDOW)) failures.delete(ip); }, 60e3).unref();
+setInterval(() => { const now = Date.now(); for (const [id, s] of sessions) if (now - s.lastSeen > SESSION_IDLE || now - s.created > SESSION_MAX) sessions.delete(id); for (const [ip, f] of failures) if (f.blockedUntil < now && !f.times.some(t => now - t < FAIL_WINDOW)) failures.delete(ip); for (const [id, ticket] of tickets) if (now - ticket.created >= TICKET_LIFETIME) tickets.delete(id); }, 60e3).unref();
 
 async function readJson(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 4096) throw Error('So‘rov juda katta'); } return JSON.parse(s || '{}'); }
 
@@ -95,19 +105,43 @@ async function handle(req, res, url, json) {
     const b = await readJson(req);
     const okUser = typeof b.username === 'string' && b.username.length <= 128 && crypto.timingSafeEqual(crypto.createHash('sha256').update(b.username).digest(), crypto.createHash('sha256').update(config.username).digest());
     const okPass = typeof b.password === 'string' && b.password.length <= 1024 && verifyPassword(b.password, config.passwordHash);
-    const okCode = !config.totpSecret || (okUser && okPass && verifyTotp(config.totpSecret, b.code));
-    if (!(okUser && okPass && okCode)) {
+    if (!(okUser && okPass)) {
       const nowBlocked = recordFailure(ip);
-      audit(req, 'login.failed', { username: String(b.username || '').slice(0, 64), reason: !okUser || !okPass ? 'password' : 'totp' });
+      audit(req, 'login.failed', { username: String(b.username || '').slice(0, 64), reason: 'password' });
       if (nowBlocked) audit(req, 'login.blocked');
       await new Promise(r => setTimeout(r, 800));
-      return json(res, 401, { error: config.totpSecret ? 'Login, parol yoki 2FA kodi noto‘g‘ri' : 'Login yoki parol noto‘g‘ri' }), true;
+      return json(res, 401, { error: 'Login yoki parol noto‘g‘ri' }), true;
     }
-    failures.delete(ip);
-    const token = crypto.randomBytes(32).toString('base64url'), id = crypto.createHash('sha256').update(token).digest('hex');
-    sessions.set(id, { created: Date.now(), lastSeen: Date.now(), ip, userAgent: String(req.headers['user-agent'] || '').slice(0, 200) });
-    audit(req, 'login.success');
-    res.setHeader('Set-Cookie', cookie(token, SESSION_MAX / 1000));
+    if (!config.totpSecret) {
+      createSession(req, res, ip);
+      return json(res, 200, { ok: true }), true;
+    }
+    const token = crypto.randomBytes(32).toString('base64url');
+    if (tickets.size >= 100) tickets.delete(tickets.keys().next().value);
+    tickets.set(ticketHash(token), { ip, created: Date.now(), attempts: 0 });
+    audit(req, 'login.password_ok');
+    return json(res, 200, { step: 'totp', ticket: token, expiresIn: 300 }), true;
+  }
+  if (url.pathname === '/api/auth/totp' && req.method === 'POST') {
+    const ip = clientIp(req), until = blocked(ip);
+    if (until) return json(res, 429, { error: `Juda ko‘p xato urinish. ${Math.ceil((until - Date.now()) / 60000)} daqiqadan keyin urinib ko‘ring` }), true;
+    const b = await readJson(req);
+    const id = typeof b.ticket === 'string' ? ticketHash(b.ticket) : '', ticket = tickets.get(id);
+    if (!ticket || Date.now() - ticket.created >= TICKET_LIFETIME || ticket.ip !== ip || !config?.totpSecret) {
+      if (ticket && (Date.now() - ticket.created >= TICKET_LIFETIME || !config?.totpSecret)) tickets.delete(id);
+      return json(res, 401, { error: 'Sessiya muddati tugadi, qaytadan kiring', restart: true }), true;
+    }
+    if (!verifyTotp(config.totpSecret, b.code)) {
+      ticket.attempts++;
+      const attemptsLeft = Math.max(0, 5 - ticket.attempts), nowBlocked = recordFailure(ip);
+      if (!attemptsLeft) tickets.delete(id);
+      audit(req, 'login.failed', { reason: 'totp' });
+      if (nowBlocked) audit(req, 'login.blocked');
+      await new Promise(r => setTimeout(r, 800));
+      return json(res, 401, { error: '2FA kodi noto‘g‘ri', attemptsLeft, ...(!attemptsLeft ? { restart: true } : {}) }), true;
+    }
+    tickets.delete(id);
+    createSession(req, res, ip);
     return json(res, 200, { ok: true }), true;
   }
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
