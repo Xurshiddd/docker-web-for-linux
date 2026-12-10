@@ -94,6 +94,9 @@ setInterval(() => { const now = Date.now(); for (const [id, s] of sessions) if (
 
 async function readJson(req) { let s = ''; for await (const c of req) { s += c; if (s.length > 4096) throw Error('So‘rov juda katta'); } return JSON.parse(s || '{}'); }
 
+function sudoActive(session, now = Date.now()) { return !!session && Number.isFinite(session.sudoUntil) && session.sudoUntil > now; }
+function requireSudo(req, res, json) { if (sudoActive(getSession(req))) return true; json(res, 403, {error:'Bu amal uchun 2FA tasdig‘i kerak', sudo:true}); return false; }
+
 // /api/auth/* yo‘llari. true qaytarsa, so‘rovga javob berilgan.
 async function handle(req, res, url, json) {
   const config = loadConfig();
@@ -144,6 +147,22 @@ async function handle(req, res, url, json) {
     createSession(req, res, ip);
     return json(res, 200, { ok: true }), true;
   }
+  if (['/api/auth/me','/api/auth/sudo','/api/auth/sessions','/api/auth/sessions/revoke','/api/auth/sessions/revoke-others'].includes(url.pathname)) {
+    const s = getSession(req); if (!s) return json(res,401,{error:'Avval tizimga kiring'}),true;
+    if (url.pathname === '/api/auth/me' && req.method === 'GET') return json(res,200,{username:config?.username,sudoUntil:s.sudoUntil||0,totp:!!config?.totpSecret,session:{created:s.created,ip:s.ip}}),true;
+    if (url.pathname === '/api/auth/sudo' && req.method === 'POST') {
+      const ip=clientIp(req),until=blocked(ip); if(until){audit(req,'sudo.failed',{reason:'blocked'});return json(res,429,{error:'Juda ko‘p xato urinish. Keyinroq urinib ko‘ring'}),true}
+      const b=await readJson(req); let ok=false;
+      if(config?.totpSecret) ok=typeof b.code==='string'&&/^\d{6}$/.test(b.code)&&verifyTotp(config.totpSecret,b.code);
+      else ok=typeof b.password==='string'&&b.password.length<=1024&&verifyPassword(b.password,config?.passwordHash);
+      if(!ok){recordFailure(ip);audit(req,'sudo.failed');return json(res,401,{error:'Tasdiqlash ma’lumoti noto‘g‘ri'}),true}
+      failures.delete(ip);const sudoUntil=Date.now()+600000;sessions.get(s.id).sudoUntil=sudoUntil;audit(req,'sudo.granted');return json(res,200,{ok:true,sudoUntil}),true;
+    }
+    if (url.pathname === '/api/auth/sessions' && req.method === 'GET') { const now=Date.now();const list=[];for(const [id,v] of sessions){if(now-v.lastSeen>SESSION_IDLE||now-v.created>SESSION_MAX){sessions.delete(id);continue}list.push({id:id.slice(0,8),created:v.created,lastSeen:v.lastSeen,ip:v.ip,userAgent:v.userAgent,current:id===s.id})}return json(res,200,{sessions:list}),true; }
+    if (url.pathname === '/api/auth/sessions/revoke' && req.method === 'POST') {const b=await readJson(req);if(typeof b.id!=='string'||!/^[a-f0-9]{8}$/.test(b.id))return json(res,400,{error:'Sessiya identifikatori noto‘g‘ri'}),true;const matches=[...sessions.keys()].filter(id=>id.startsWith(b.id));if(matches.length!==1)return json(res,409,{error:'Sessiya topilmadi yoki identifikator noaniq'}),true;sessions.delete(matches[0]);audit(req,'session.revoke',{id:b.id});return json(res,200,{ok:true}),true;}
+    if (url.pathname === '/api/auth/sessions/revoke-others' && req.method === 'POST') {let count=0;for(const id of sessions.keys())if(id!==s.id){sessions.delete(id);count++}audit(req,'session.revoke_others',{count});return json(res,200,{ok:true,count}),true;}
+    return false;
+  }
   if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
     const s = getSession(req); if (s) { sessions.delete(s.id); audit(req, 'logout'); }
     res.setHeader('Set-Cookie', cookie('', 0));
@@ -184,4 +203,4 @@ async function setup() {
 }
 if (require.main === module) { if (process.argv[2] === 'setup') setup(); else console.log('Foydalanish: node auth.js setup'); }
 
-module.exports = { handle, getSession, audit, readAudit, clientIp, dataDir, hashPassword, verifyPassword, verifyTotp, hotp, base32Encode, base32Decode };
+module.exports = { sudoActive, requireSudo, handle, getSession, audit, readAudit, clientIp, dataDir, hashPassword, verifyPassword, verifyTotp, hotp, base32Encode, base32Decode };
