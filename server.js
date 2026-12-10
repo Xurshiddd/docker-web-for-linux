@@ -23,6 +23,7 @@ const alerts=require('./alerts').createAlerts(auth.dataDir,{
   containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));await Promise.all(containers.filter(c=>c.State==='running').map(async c=>{try{const n=Number((await docker(['inspect','-f','{{.RestartCount}}',c.ID])).trim());if(Number.isFinite(n))c.RestartCount=n}catch{}}));return {containers,events:monitor.snapshot().events}},
   systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
 });
+const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts});
 monitor.sample();
 setInterval(()=>monitor.sample(),15000);
 const server = http.createServer(async (req,res) => {
@@ -40,6 +41,7 @@ const server = http.createServer(async (req,res) => {
       if(await uptime.handle(req,res,url,json,auth))return;
       if(await alerts.handle(req,res,url,json,auth))return;
       if(await security.handle(req,res,url,json,auth))return;
+      if(await backupScheduler.handle(req,res,url,json))return;
       if(await backups.handle(req,res,url,json,docker,lines))return;
       if(req.method==='GET'&&url.pathname==='/api/host/services')return json(res,200,{services:await hostmanage.services()});
       if(req.method==='GET'&&url.pathname==='/api/host/timers')return json(res,200,{timers:await hostmanage.timers()});
@@ -147,4 +149,4 @@ server.on('upgrade',async(req,socket,head)=>{
     ws.on('close',()=>{clearTimeout(idle);if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});try{terminal.kill()}catch{}removeHost()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
-server.listen(port,host,()=>{alerts.start();console.log(`Docker Dashboard: http://${host}:${port}`)});
+server.listen(port,host,()=>{alerts.start();backupScheduler.start();console.log(`Docker Dashboard: http://${host}:${port}`)});
