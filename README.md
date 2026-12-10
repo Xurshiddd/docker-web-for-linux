@@ -1,27 +1,85 @@
-# Docker Dashboard
+# Server Panel
 
-Docker Engine va Compose uchun bitta egali boshqaruv paneli. Panel Linux serverda bevosita systemd xizmati sifatida ishlaydi; Caddy HTTPS ulanishlarini qabul qiladi.
+Server Panel — bitta egasi uchun Linux server va Docker boshqaruv paneli. Node.js 20 yoki yangiroq versiyada systemd xizmati sifatida ishlaydi; Caddy HTTPS ulanishlarini qabul qiladi. Docker Engine va Compose kerak.
 
-## Serverga o‘rnatish
+## Imkoniyatlar
 
-Node.js 20+, Docker, tar, make, g++ va python3 kerak. Domen DNS yozuvini serverga yo‘naltiring, so‘ng loyiha katalogida:
-
-```bash
-sudo bash deploy/install.sh panel.example.com
-sudo -u dockerdash env DATA_DIR=/var/lib/docker-dashboard node /opt/docker-dashboard/auth.js setup
-sudo systemctl restart docker-dashboard
-```
-
-`deploy/Caddyfile.example` faylidan foydalanib domenni Caddy’da sozlang va Caddy’ni qayta yuklang. Tarmoq ekranida faqat 22, 80 va 443 portlarini oching; 3003 portini internetga ochmang. `/etc/docker-dashboard.env` da `PUBLIC_ORIGIN` haqiqiy HTTPS manzilga mos bo‘lsin. O‘rnatish skriptini yangilash uchun qayta ishga tushirish mumkin; mavjud sozlamalar saqlanadi.
-
-Sozlash vaqtida login, kamida 12 belgili parol va authenticator ilovasidagi 2FA kodi kiritiladi. 2FA’ni yoqib qoldiring. Sozlamani o‘zgartirgach xizmatni qayta ishga tushiring. Sessiyalar xizmat qayta ishga tushganda tugaydi.
-
-## Backuplar
-
-Backuplar bo‘limida volume, ishlayotgan ma’lumotlar bazasi yoki Compose loyihasi uchun serverda backup yarating, kompyuteringizga yuklab oling va joy bo‘shatish uchun serverdagi nusxani o‘chiring. Loyiha arxividagi `manifest.json` muvaffaqiyatli, o‘tkazib yuborilgan va xatoli elementlarni ko‘rsatadi. Ma’lumotlar bazasi dump’i ishlayotgan bazaning oddiy volume nusxasidan izchilroq; tiklashni alohida tekshiring. Backup fayllari `/var/lib/docker-dashboard/backups` da saqlanadi; `BACKUP_DIR` orqali o‘zgartirish mumkin.
+- **Umumiy:** konteynerlar holati, resurslar tarixi, hodisalar, server va backuplar haqida qisqacha ma’lumot.
+- **Server:** CPU, RAM, disk, tarmoq, harorat, jarayonlar va portlar monitoringi, tarix va server terminali.
+- **Xavfsizlik:** SSH kirishlari, fail2ban, UFW, foydalanuvchilar va SSH kalitlari, tizim yangilanishlari.
+- **Ogohlantirishlar:** hodisalar, qoidalar, Telegram xabarlari, HTTP uptime va SSL tekshiruvlari, sokin vaqt.
+- **Xizmatlar va loglar:** systemd xizmatlari va taymerlari, journal qidiruvi, filtrlash va yuklab olish.
+- **Docker:** Compose loyihalari, konteynerlar, image, tarmoq va volume’larni ko‘rish va boshqarish; konteyner loglari va terminali.
+- **Backuplar:** volume, ishlayotgan ma’lumotlar bazasi va Compose loyihasi nusxalari, yuklab olish, tiklash, jadvallar va saqlash qoidalari.
 
 ## Xavfsizlik
 
-Docker socket’ga kirish host’da root vakolatiga teng. Panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llang, doim HTTPS ortida saqlang. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Audit jurnali serverdagi ma’lumotlar katalogida saqlanadi. Docker context butun panelga ta’sir qiladi; masofaviy daemonlarda host bind yo‘llari daemon tomonida mavjud bo‘lishi kerak.
+Panelga login va parol bilan kiriladi; 2FA yoqilgan bo‘lsa authenticator kodi ham talab qilinadi. Xavfli server amallari uchun 10 daqiqalik sudo rejimi qayta tasdiqlashni talab qiladi. O‘zgartirish so‘rovlarining Origin manzili tekshiriladi, muhim amallar audit jurnaliga yoziladi. Sessiyalar xizmat qayta ishga tushganda tugaydi.
 
-Mahalliy konteyner rejimi ham mavjud: `docker compose up -d --build`. Unda autentifikatsiyani alohida sozlash va oddiy HTTP uchun `COOKIE_SECURE=0` ni belgilash kerak; serverga tavsiya etilgan usul yuqoridagi systemd o‘rnatishidir.
+`dockerdash` foydalanuvchisi `docker` guruhida ishlaydi. Docker socket’iga kirish host’dagi root huquqiga teng: panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llasin, HTTPS ortida saqlasin. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Host amallari Docker orqali bajariladi.
+
+## Ubuntu yoki Debian serverga o‘rnatish
+
+1. Domenning DNS yozuvini server IP manziliga yo‘naltiring. Docker Engine va Compose, Node.js 20+, npm, tar, make, g++, python3, curl, git va Caddy o‘rnating. Node tizim foydalanuvchisi uchun ochiq joyda bo‘lsin.
+2. Loyiha manbasini serverga oling va loyiha katalogida ishga tushiring:
+
+   ```bash
+   sudo bash deploy/install.sh panel.example.com
+   sudo -u dockerdash env DATA_DIR=/var/lib/docker-dashboard node /opt/docker-dashboard/auth.js setup
+   sudo systemctl restart docker-dashboard
+   ```
+
+   Sozlashda login, kamida 12 belgili parol va authenticator ilovasi uchun 2FA sozlamalarini kiriting. Keyin HTTPS manzilida panelga kiring. Skript xizmatni `/opt/docker-dashboard` ga o‘rnatadi, kerakli Docker image’larni yuklaydi va xizmatni ishga tushiradi.
+3. `deploy/Caddyfile.example` asosida Caddy konfiguratsiyasini tuzing: domenni almashtiring va `127.0.0.1:3003` ga yo‘naltiring. Caddy’ni qayta yuklang. `/etc/docker-dashboard.env` dagi `PUBLIC_ORIGIN` haqiqiy HTTPS manzilga mos bo‘lsin. Tarmoq ekranida SSH, 80 va 443 portlarini oching; 3003 portini internetga ochmang.
+
+O‘rnatish skripti mavjud muhit faylini saqlaydi. Sozlamalar o‘zgarsa xizmatni qayta ishga tushiring.
+
+## Yangilash
+
+`deploy/update.sh` root sifatida ishlaydi va `APP_DIR` dagi Git ishchi nusxasida `git pull --ff-only` bajaradi. Standart katalog `/opt/docker-dashboard`; u Git ishchi nusxasi bo‘lishi kerak. O‘rnatish skripti boshqa katalogdan nusxalaganda `.git` ni ko‘chirmaydi, shuning uchun bunday o‘rnatishda avval yangilash uchun Git ishchi nusxasini tayyorlang yoki yangi manbadan o‘rnatish skriptini qayta ishga tushiring.
+
+```bash
+sudo bash /opt/docker-dashboard/deploy/update.sh
+```
+
+Skript zarur bo‘lsa `npm ci` bajaradi, JavaScript sintaksisini va qayta ishga tushgandan keyin xizmat holatini tekshiradi.
+
+## Backuplar
+
+Backuplar bo‘limida nusxa yarating → kompyuterga yuklab oling → kerak bo‘lmasa serverdagi nusxani o‘chiring. Volume, ishlayotgan ma’lumotlar bazasi yoki Compose loyihasini tanlash mumkin. Loyiha arxividagi `manifest.json` natijalarni ko‘rsatadi. Ma’lumotlar bazasi dump’i oddiy volume nusxasidan izchilroq bo‘lishi mumkin; tiklashni alohida tekshiring.
+
+Jadvallar soatlik, kunlik, haftalik yoki oylik ishlaydi va serverning mahalliy vaqtidan foydalanadi. Har bir jadval uchun saqlanadigan nusxalar soni belgilanadi; muvaffaqiyatli backupdan keyin ortiqcha eski nusxalar yuklab olinmagan bo‘lsa ham o‘chirilishi mumkin. Saqlash sozlamalarida yuklab olingan fayllarning yoshi, umumiy hajm chegarasi va yuklab olinmagan fayllarni hajm chegarasida o‘chirish ruxsatini sozlash mumkin. Har bir manbaning so‘nggi 24 soatdagi yagona nusxasi avtomatik tozalashdan himoyalangan. Standart katalog `/var/lib/docker-dashboard/backups`.
+
+## Telegram
+
+Ogohlantirishlar → Sozlamalar bo‘limida ko‘rsatilgan tartibda `@BotFather` orqali bot yarating, unga `/start` yuboring, tokenni saqlang va chatni aniqlang. Chat ID ni saqlab, xabarlarni yoqing va sinov xabari yuboring. Shu bo‘limda qoidalar va sokin vaqt sozlanadi.
+
+## Muhit o‘zgaruvchilari
+
+| O‘zgaruvchi | Standart qiymat va vazifasi |
+| --- | --- |
+| `HOST` | `127.0.0.1` — tinglash manzili |
+| `PORT` | `3003` — panel porti |
+| `PUBLIC_ORIGIN` | Ruxsat etilgan tashqi Origin manzillari, vergul bilan ajratiladi |
+| `TRUST_PROXY` | `1` Caddy ortida proxy ma’lumotlariga ishonadi; standartda o‘chiq |
+| `COOKIE_SECURE` | Standartda yoqilgan; `0` faqat mahalliy HTTP uchun |
+| `DATA_DIR` | Standartda loyiha ichidagi `data`; xizmatda `/var/lib/docker-dashboard` |
+| `BACKUP_DIR` | Standartda `DATA_DIR/backups` |
+| `PROJECTS_ROOT` | Standartda loyiha ichidagi `projects`; Compose loyihalari katalogi |
+| `DOCKER_CONFIG` | Docker CLI konfiguratsiyasi katalogi |
+| `DOCKER_CONTEXT` | Tanlangan Docker context; standart `default` |
+| `HOME` | Docker CLI kabi jarayonlar uchun uy katalogi |
+| `TELEGRAM_API_BASE` | Telegram API manzili; standart `https://api.telegram.org` |
+| `APP_DIR` | Faqat yangilash skripti uchun; standart `/opt/docker-dashboard` |
+
+Xizmat sozlamalari `/etc/docker-dashboard.env` faylida. Docker context butun panelga ta’sir qiladi; masofaviy daemon uchun host bind yo‘llari daemon tomonida mavjud bo‘lishi kerak.
+
+## Muammolarni aniqlash
+
+```bash
+sudo systemctl status docker-dashboard
+sudo journalctl -u docker-dashboard -n 100 --no-pager
+curl http://127.0.0.1:3003/api/health
+```
+
+Xizmat ishga tushmasa Node versiyasi, Docker ishlashi, `dockerdash` ning Docker guruhiga a’zoligi va katalog huquqlarini tekshiring. HTTPS ishlamasa DNS, Caddy konfiguratsiyasi va 80/443 portlarini tekshiring. Kirish sozlanmagan bo‘lsa yuqoridagi `node auth.js setup` buyrug‘ini bajaring.

@@ -39,3 +39,14 @@ dialog{width:min(640px,calc(100vw - 32px));max-width:640px;max-height:90dvh;padd
 
 .backup-schedules-table th,.backup-schedules-table td{padding-left:6px;padding-right:6px}.backup-schedules-table .actions{flex-wrap:nowrap;white-space:nowrap}.backup-schedules-table td:not(:last-child){white-space:normal;overflow-wrap:anywhere}.backup-schedules-table .icon-action{width:30px;height:30px;flex:none}
 @media(min-width:1100px){.backup-schedules-table{table-layout:fixed}.backup-schedules-table th{white-space:normal;overflow-wrap:anywhere}.backup-schedules-table th:last-child{width:228px}}
+/* Form controls and alert settings */
+select:focus-visible,textarea:focus-visible{outline:3px solid #83b7ff;outline-offset:2px}
+input[type=checkbox]{accent-color:var(--accent,#2563eb)}
+.settings-form input:not([type=checkbox]),.settings-form select,.alert-toolbar input:not([type=checkbox]),.alert-threshold input{min-width:0;max-width:100%;height:40px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--text);font:inherit}
+.settings-form label.switch,.switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;min-width:0}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch-track{position:relative;display:inline-block;flex:none;width:38px;height:22px;border-radius:11px;background:#8795a8;transition:background .15s}
+.switch-track::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.switch input:checked+.switch-track{background:#2563eb}.switch input:checked+.switch-track::after{transform:translateX(16px)}.switch input:focus-visible+.switch-track{outline:3px solid #83b7ff;outline-offset:2px}
+.alert-rules{display:block;min-width:0;border:1px solid var(--border);border-radius:var(--radius-sm);margin:12px 0;padding:12px}.alert-rule-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,160px);align-items:center;gap:12px;padding:6px 0}.alert-threshold{display:flex;align-items:center;gap:8px;min-width:0}.alert-threshold input{width:100%}
+@media(max-width:639px){.monitor-head{flex-wrap:wrap;gap:10px}.monitor-head>div,.alert-toolbar,.settings-form{min-width:0;max-width:100%}.monitor-head input,.monitor-head select{max-width:100%}.alert-rule-row{grid-template-columns:minmax(0,1fr) minmax(95px,130px)}.content,main,section{min-width:0}.nav-label{display:block}.sidebar .nav-label{margin:20px 11px 8px}}
