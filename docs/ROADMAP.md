@@ -16,7 +16,7 @@ Har bir bosqichni Codex yozadi. Claude kodni o'qiydi, kompyuterda sinaydi va yax
 | 1 | Login, 2FA, audit, backuplar, serverga o'rnatish | ✅ `fd5fb7a` |
 | 2 | Ikki bosqichli login (6 katak), Umumiy sahifa, dialoglar, mobil menyu | ✅ `b16ccb6` |
 | 3 | Vizual sayqal: SVG ikonkalar, ixcham mobil header, skeleton, ranglar | ✅ |
-| 4 | Server monitoringi: CPU, RAM, disk, tarmoq, load, harorat, jarayonlar, portlar, 7 kunlik tarix | ⏳ |
+| 4 | Server monitoringi: CPU, RAM, disk, tarmoq, load, harorat, jarayonlar, portlar, 7 kunlik tarix | ✅ |
 | 5 | Server boshqaruvi: systemd xizmatlari, journal loglari, host terminali, sudo rejimi, panel sessiyalari | ⏳ |
 | 6 | Xavfsizlik: SSH urinishlari, fail2ban, UFW qoidalari, foydalanuvchilar va SSH kalitlari, yangilanishlar | ⏳ |
 | 7 | Ogohlantirishlar: Telegram bot, uptime va SSL tekshiruvlari, ogohlantirish qoidalari | ⏳ |

@@ -11,6 +11,10 @@ const allowedOrigins=new Set([...(process.env.PUBLIC_ORIGIN||'').split(',').map(
 function docker(args) { return new Promise((resolve, reject) => execFile('docker', args, {timeout: 120000, maxBuffer: 10 * 1024 * 1024}, (err, stdout, stderr) => err ? reject(new Error((stderr || err.message).trim())) : resolve(args[0] === 'logs' ? stdout + stderr : stdout))); }
 function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x)) : []; }
 function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(data)); }
+const hostmetrics=require('./hostmetrics');
+const hostSampler=hostmetrics.createSampler(auth.dataDir);
+hostSampler.load().then(()=>hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message));
+setInterval(()=>hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message)),15000);
 const monitor=createMonitor(docker,lines);
 monitor.sample();
 setInterval(()=>monitor.sample(),15000);
@@ -26,6 +30,10 @@ const server = http.createServer(async (req,res) => {
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(await backups.handle(req,res,url,json,docker,lines))return;
+      if(req.method==='GET'&&url.pathname==='/api/host/summary')return json(res,200,hostSampler.snapshot());
+      if(req.method==='GET'&&url.pathname==='/api/host/history'){const range=url.searchParams.get('range')||'1h';if(!['1h','24h','7d'].includes(range))return json(res,400,{error:'Tarix oralig‘i noto‘g‘ri'});return json(res,200,{points:await hostSampler.history(range)})}
+      if(req.method==='GET'&&url.pathname==='/api/host/processes'){const sort=url.searchParams.get('sort')||'cpu',limit=url.searchParams.get('limit')||'60';if(!['cpu','mem'].includes(sort)||!/^([1-9]|[1-9][0-9]|100)$/.test(limit))return json(res,400,{error:'Jarayon filtri noto‘g‘ri'});auth.audit(req,'host.processes',{sort,limit:Number(limit)});return json(res,200,{processes:await hostmetrics.processes(sort,Number(limit))})}
+      if(req.method==='GET'&&url.pathname==='/api/host/ports'){auth.audit(req,'host.ports',{});return json(res,200,{ports:await hostmetrics.ports()})}
       if(req.method==='GET'&&url.pathname==='/api/audit')return json(res,200,{entries:await auth.readAudit(300)});
       if(req.method==='GET' && url.pathname==='/api/v2/contexts') return json(res,200,{contexts:lines(await docker(['context','ls','--format','{{json .}}'])),selected:process.env.DOCKER_CONTEXT||'default'});
       if(req.method==='POST' && url.pathname==='/api/v2/contexts/select'){
