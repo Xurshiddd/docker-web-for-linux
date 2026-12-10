@@ -19,6 +19,6 @@ Har bir bosqichni Codex yozadi. Claude kodni o'qiydi, kompyuterda sinaydi va yax
 | 4 | Server monitoringi: CPU, RAM, disk, tarmoq, load, harorat, jarayonlar, portlar, 7 kunlik tarix | ✅ |
 | 5 | Server boshqaruvi: systemd xizmatlari, journal loglari, host terminali, sudo rejimi, panel sessiyalari | ✅ |
 | 6 | Xavfsizlik: SSH urinishlari, fail2ban, UFW qoidalari, foydalanuvchilar va SSH kalitlari, yangilanishlar | ✅ |
-| 7 | Ogohlantirishlar: Telegram bot, uptime va SSL tekshiruvlari, ogohlantirish qoidalari | ⏳ |
+| 7 | Ogohlantirishlar: Telegram bot, uptime va SSL tekshiruvlari, ogohlantirish qoidalari | ✅ |
 | 8 | Jadval bo'yicha backuplar va eski nusxalarni avtomatik tozalash | ⏳ |
 | 9 | Hujjatlar, `install.sh` yangilanishi, to'liq qayta sinov | ⏳ |

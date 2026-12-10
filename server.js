@@ -16,7 +16,13 @@ const security=require('./security').createSecurity();
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
 hostSampler.load().then(()=>hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message));
 setInterval(()=>hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message)),15000);
+const uptime=require('./uptime').createUptime(auth.dataDir);
 const monitor=createMonitor(docker,lines);
+const alerts=require('./alerts').createAlerts(auth.dataDir,{
+  host:()=>hostSampler.snapshot(),
+  containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));await Promise.all(containers.filter(c=>c.State==='running').map(async c=>{try{const n=Number((await docker(['inspect','-f','{{.RestartCount}}',c.ID])).trim());if(Number.isFinite(n))c.RestartCount=n}catch{}}));return {containers,events:monitor.snapshot().events}},
+  systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
+});
 monitor.sample();
 setInterval(()=>monitor.sample(),15000);
 const server = http.createServer(async (req,res) => {
@@ -31,6 +37,8 @@ const server = http.createServer(async (req,res) => {
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(await uptime.handle(req,res,url,json,auth))return;
+      if(await alerts.handle(req,res,url,json,auth))return;
       if(await security.handle(req,res,url,json,auth))return;
       if(await backups.handle(req,res,url,json,docker,lines))return;
       if(req.method==='GET'&&url.pathname==='/api/host/services')return json(res,200,{services:await hostmanage.services()});
@@ -139,4 +147,4 @@ server.on('upgrade',async(req,socket,head)=>{
     ws.on('close',()=>{clearTimeout(idle);if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});try{terminal.kill()}catch{}removeHost()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
-server.listen(port,host,()=>console.log(`Docker Dashboard: http://${host}:${port}`));
+server.listen(port,host,()=>{alerts.start();console.log(`Docker Dashboard: http://${host}:${port}`)});

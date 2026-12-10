@@ -4,7 +4,7 @@ function createMonitor(docker,lines){
   const history=[],events=[],instance=Date.now().toString(36)+Math.random().toString(36).slice(2,8);let previous=null,sequence=0,busy=false,lastError=null;
   function addEvent(type,c){events.push({id:`${instance}-${++sequence}`,type,name:c.Names,containerId:c.ID,time:new Date().toISOString()});if(events.length>200)events.shift()}
   async function sample(){if(busy)return;busy=true;try{
-    const containers=lines(await docker(['ps','-a','--format','{{json .}}']));const current=new Map(containers.map(c=>[c.ID,c]));
+    const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));const current=new Map(containers.map(c=>[c.ID,c]));
     if(previous){for(const [id,c] of current){const old=previous.get(id);if(!old)continue;if(old.State==='running'&&c.State!=='running')addEvent('stopped',c);if(old.HealthStatus!=='unhealthy'&&c.HealthStatus==='unhealthy')addEvent('unhealthy',c)}}
     previous=current;
     const stats=lines(await docker(['stats','--no-stream','--format','{{json .}}']));const byId=Object.fromEntries(stats.map(s=>[s.ID,{cpu:parseFloat(s.CPUPerc)||0,ram:parseBytes(s.MemUsage?.split('/')[0])}]));
