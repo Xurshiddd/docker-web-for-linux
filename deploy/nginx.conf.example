@@ -1,0 +1,40 @@
+# nginx (docker ichida) uchun misol. panel.example.com ni domeningizga,
+# 172.18.0.1 ni nginx konteyneri tarmog'ining gateway manziliga almashtiring:
+#   docker network inspect <tarmoq> -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}'
+# Panel /etc/docker-dashboard.env da HOST=<shu gateway> bilan tinglaydi,
+# ufw esa faqat shu tarmoqdan 3003-portga ruxsat beradi.
+map $http_upgrade $panel_connection_upgrade { default upgrade; '' close; }
+
+server {
+    listen 80;
+    server_name panel.example.com;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name panel.example.com;
+    ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    client_max_body_size 200m;
+    location / {
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $panel_connection_upgrade;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_pass http://172.18.0.1:3003;
+    }
+}
