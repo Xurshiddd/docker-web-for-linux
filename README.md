@@ -135,3 +135,7 @@ Nginx → **Sertifikatlar** bo‘limida sertifikat olish, sinovdan o‘tkazish, 
 ## Cron muharriri
 
 Xizmatlar → Cron tizim crontablari, foydalanuvchi vazifalari va davriy skriptlarni ko‘rsatadi. Foydalanuvchi crontablarini tahrirlash va vazifani qo‘lda ishga tushirish sudo rejimini talab qiladi; avvalgi crontablar `DATA_DIR/cron-backups` ichida saqlanadi. Keyingi vaqtlar panel serverining mahalliy vaqtida hisoblanadi; `@reboot` uchun aniq vaqt mavjud emas. Hostda `python3`, `crontab` va `runuser` kerak.
+
+## Email va webhook ogohlantirishlari
+
+Ogohlantirishlar sozlamalarida Telegram, SMTP email va webhook kanallarini yoqing va har bir qoida uchun kanallarni tanlang. Email SSL/TLS yoki STARTTLS va PLAIN/LOGIN autentifikatsiyasini qo‘llaydi; bir nechta qabul qiluvchi vergul bilan ajratiladi. Sertifikat tekshiruvini o‘chirish xavfsizlikni kamaytiradi. Webhook HTTPS talab qiladi (lokal HTTP bundan mustasno); JSON, Slack va Discord formatlari mavjud. Maxfiy kalit berilsa `X-Signature` sarlavhasida tana uchun HMAC-SHA256 yuboriladi. Sozlamalarni saqlash sudo tasdig‘ini talab qiladi, parol va kalit API javobida qaytarilmaydi. Sinovdan oldin sozlamalarni saqlang.
