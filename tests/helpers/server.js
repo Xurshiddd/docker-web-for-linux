@@ -67,10 +67,11 @@ async function startServer(options = {}) {
       child.once('exit', () => { clearTimeout(timer); reject(new Error(output)); });
       child.once('error', error => { clearTimeout(timer); reject(error); });
     });
-    async function request(url, { method = 'GET', body, cookie, requestOrigin = origin } = {}) {
+    async function request(url, { method = 'GET', body, cookie, authorization, requestOrigin = origin } = {}) {
       const headers = {};
       if (requestOrigin !== null) headers.origin = requestOrigin;
       if (cookie) headers.cookie = cookie;
+      if (authorization) headers.authorization = authorization;
       if (body !== undefined) headers['content-type'] = 'application/json';
       const response = await fetch(`http://127.0.0.1:${port}${url}`, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body)

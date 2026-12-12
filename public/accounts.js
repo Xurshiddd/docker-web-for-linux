@@ -112,7 +112,7 @@ async function showAudit() {
   const load = async username => {
     try {
       const result = await api('/api/audit?username=' + encodeURIComponent(username));
-      $('audit-results').innerHTML = result.entries.map(entry => `<div class="notification-item"><div><strong>${esc(entry.action)}</strong><small>${esc(fmtDate(entry.time))} · ${esc(entry.username || '—')} · ${esc(entry.ip)}</small><small>${esc(JSON.stringify(Object.fromEntries(Object.entries(entry).filter(([key]) => !['action', 'time', 'ip', 'username'].includes(key)))))}</small></div></div>`).join('') || 'Hodisalar yo‘q';
+      $('audit-results').innerHTML = result.entries.map(entry => `<div class="notification-item"><div><strong>${esc(entry.action)}</strong><small>${esc(fmtDate(entry.time))} · ${esc(entry.actor || entry.username || '—')} · ${esc(entry.ip)}</small><small>${esc(JSON.stringify(Object.fromEntries(Object.entries(entry).filter(([key]) => !['action', 'time', 'ip', 'username', 'actor'].includes(key)))))}</small></div></div>`).join('') || 'Hodisalar yo‘q';
     } catch (error) {
       notify(error.message, 'error');
     }

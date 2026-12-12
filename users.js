@@ -68,7 +68,10 @@ function update(id, changes, actorId) {
   if (changes.disabled !== undefined && typeof changes.disabled !== 'boolean') throw Error('Holat noto‘g‘ri');
   if (changes.remove && actorId === id) throw Object.assign(Error('O‘z hisobingizni o‘chira olmaysiz'), { status: 409 });
   if (user.role === 'admin' && !user.disabled && (changes.remove || changes.disabled === true || (changes.role && changes.role !== 'admin')) && load().filter(u => u.role === 'admin' && !u.disabled).length === 1) throw Object.assign(Error('Oxirgi faol admin himoyalangan'), { status: 409 });
-  if (changes.remove) users.splice(users.indexOf(user), 1);
+  if (changes.remove) {
+    require('./tokens').removeUser(id);
+    users.splice(users.indexOf(user), 1);
+  }
   else Object.assign(user, changes);
   save();
   return user;

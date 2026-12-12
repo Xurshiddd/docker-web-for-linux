@@ -19,6 +19,7 @@ const { createMonitor } = require('./monitoring');
 const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
 require('./users').load();
 const permissions = require('./permissions');
+const tokens = require('./tokens');
 const version = require('./package.json').version;
 const containerResources = require('./container-resources');
 const pending = new Set();
@@ -55,17 +56,23 @@ const server = http.createServer(async (req,res) => {
   const url = new URL(req.url, `http://${host}:${port}`);
   if (url.pathname !== '/api/health' && !allowRequest(req)) return json(res,403,{error:'IP manzilga ruxsat berilmagan'});
   const isApi=url.pathname.startsWith('/api/'), origin=req.headers.origin;
-  if((origin&&!allowedOrigins.has(origin))||(isApi&&!['GET','HEAD'].includes(req.method)&&!allowedOrigins.has(origin)))return json(res,403,{error:'Origin ruxsat etilmagan'});
   try {
+    const bearer = /^Bearer(?:\s|$)/i.test(String(req.headers.authorization || ''));
+    const tokenSession = bearer ? auth.getSession(req) : null;
+    if (bearer && !tokenSession) return json(res, req.tokenBlocked ? 429 : 401, {error:'Token noto‘g‘ri'});
+    if (!tokenSession && ((origin&&!allowedOrigins.has(origin))||(isApi&&!['GET','HEAD'].includes(req.method)&&!allowedOrigins.has(origin)))) return json(res,403,{error:'Origin ruxsat etilmagan'});
+    if (tokenSession && (/^\/api\/auth(?:\/|$)/.test(url.pathname) || /^\/api\/(?:users|tokens|files)(?:\/|$)/.test(url.pathname))) return json(res,403,{error:'Token uchun ruxsat yo‘q'});
+    if (tokenSession?.readOnly && !['GET','HEAD'].includes(req.method)) return json(res,403,{error:'Token faqat o‘qish uchun'});
     if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,version});
     if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
     const publicPage=req.method==='GET'&&['/login','/login.js','/style.css','/login.css'].includes(url.pathname);
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
     if(url.pathname.startsWith('/api/users') && await auth.handleUsers(req,res,url,json))return;
     if(isApi && !permissions.allowed(auth.getSession(req)?.role, req.method, url.pathname))return json(res,403,{error:'Bu amal uchun ruxsat yo‘q'});
+    if(await tokens.handle(req,res,url,json,auth))return;
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
-      if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !tokenSession && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
       if(await cron.handle(req,res,url,json,auth))return;
       if(await files.handle(req,res,url,json,auth))return;
       if(url.pathname.startsWith('/api/nginx')){await nginx.handle(req,res,url,json,auth);return;}
@@ -196,7 +203,7 @@ server.on('upgrade',async(req,socket,head)=>{
   const origin=req.headers.origin;
   if (!allowRequest(req)) { const h=securityHeaders.headers(req); socket.end('HTTP/1.1 403 Forbidden\r\n'+Object.entries(h).map(([k,v])=>k+': '+v+'\r\n').join('')+'Connection: close\r\nContent-Length: 0\r\n\r\n'); return; }
   if(shuttingDown){socket.destroy();return}
-  if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
+  if(/^Bearer(?:\s|$)/i.test(String(req.headers.authorization || ''))||!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
   const hostTerminal=url.pathname==='/api/host-terminal';
   if(!permissions.allowed(auth.getSession(req)?.role,'WS',url.pathname)){socket.destroy();return}

@@ -151,3 +151,14 @@ Birinchi hisob `node auth.js setup` bilan yaratiladi. Keyingi hisoblar `node aut
 ## Hisoblar interfeysi
 
 Hisob menyusidagi **Foydalanuvchilar** orqali admin sudo tasdig‘i bilan hisob yaratadi va bir martalik taklif havolasini nusxalaydi, rollar va sessiyalarni boshqaradi. **Profil** sahifasida har bir foydalanuvchi parolini o‘zgartirishi va sessiyalarini ko‘rishi mumkin. Audit jurnalini login bo‘yicha filtrlash mumkin. Menyular serverdagi rol ruxsatlariga mos ko‘rsatiladi.
+
+## API
+
+Cookie sessiyasi bilan sudo rejimini yoqib, `POST /api/tokens` ga `{"name":"Integratsiya","days":90,"scope":"read"}` yuboring. `days` 30, 90, 365 yoki cheksiz muddat uchun `null`; `scope` esa `read` yoki foydalanuvchining joriy rolidan foydalanadigan `role`. Token faqat yaratilganda bir marta ko‘rsatiladi. `GET /api/tokens` tokenlarni ko‘rsatadi, `DELETE /api/tokens/:id` tokenni bekor qiladi; admin `GET /api/tokens?all=1` orqali hammasini ko‘radi.
+
+```bash
+curl -H "Authorization: Bearer ddp_..." https://panel/api/status
+curl -X POST -H "Authorization: Bearer ddp_..." https://panel/api/containers/CONTAINER_ID/restart
+```
+
+Asosiy yo‘llar: `GET /api/status`, `POST /api/containers/:id/start`, `/stop`, `/restart`, `GET /api/containers/:id/logs`, `/api/backups`, `/api/host/summary`. Ruxsatlar egasining joriy roliga bog‘liq; `read` token faqat GET va HEAD so‘rovlarini bajaradi. Tokenlar sudo talab qiluvchi amallar, autentifikatsiya, foydalanuvchilar va tokenlarni boshqarish, fayl menejeri (`/api/files`) hamda WebSocket oqimlari uchun ishlamaydi.

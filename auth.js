@@ -11,6 +11,7 @@ const MAX_FAILS = 5, FAIL_WINDOW = 15 * 60e3, BLOCK_TIME = 15 * 60e3;
 const cookieSecure = process.env.COOKIE_SECURE !== '0';
 const { clientIp } = require('./ipfilter');
 const users = require('./users');
+const tokens = require('./tokens');
 
 const sessions = new Map(), failures = new Map(), tickets = new Map();
 const TICKET_LIFETIME = 5 * 60e3;
@@ -58,7 +59,8 @@ function cookie(value, maxAge) { return `${COOKIE}=${value}; Path=/; HttpOnly; S
 function audit(req, action, extra = {}) {
   const session = req ? getSession(req) : null;
   const username = session ? session.username : '';
-  const line = JSON.stringify({ time: new Date().toISOString(), ip: req ? clientIp(req) : '', action, ...extra, username: username || extra.username || '' }) + '\n';
+  const actor = session?.tokenId ? { actor: `${username} (token:${session.tokenName})` } : {};
+  const line = JSON.stringify({ ...actor, time: new Date().toISOString(), ip: req ? clientIp(req) : '', action, ...extra, username: username || extra.username || '' }) + '\n';
   try { require('./log-storage').append(auditFile, line); } catch (e) { console.error('Audit:', e.message); }
 }
 async function readAudit(limit = 300, username = '') {
@@ -71,6 +73,16 @@ async function readAudit(limit = 300, username = '') {
 }
 
 function getSession(req) {
+  if (/^Bearer(?:\s|$)/i.test(String(req.headers.authorization || ''))) {
+    if (req.tokenAuthentication !== undefined) return req.tokenAuthentication;
+    const ip = clientIp(req);
+    if (blocked(ip)) { req.tokenBlocked = true; req.tokenAuthentication = null; return null; }
+    const match = String(req.headers.authorization).match(/^Bearer\s+(\S+)$/i);
+    const session = match ? tokens.verify(match[1], ip) : null;
+    if (!session && recordFailure(ip)) req.tokenBlocked = true;
+    req.tokenAuthentication = session;
+    return session;
+  }
   const token = parseCookies(req)[COOKIE]; if (!token) return null;
   const id = crypto.createHash('sha256').update(token).digest('hex'), s = sessions.get(id), now = Date.now();
   if (!s) return null;
