@@ -39,7 +39,10 @@ test('shablon HTTP, ACME, WebSocket va qayta ishlatiladigan SSL yaratadi', () =>
   assert.match(text, /acme-challenge/);
   assert.match(text, /proxy_set_header Upgrade/);
   assert.doesNotMatch(text, /443/);
-  assert.match(generateVhost({ ...options, ssl: { cert: '/etc/ssl/full.pem', key: '/etc/ssl/key.pem' } }), /listen 443 ssl;/);
+  const secure = generateVhost({ ...options, ssl: { cert: '/etc/ssl/full.pem', key: '/etc/ssl/key.pem' } });
+  assert.match(secure, /listen 443 ssl;/);
+  assert.match(secure, /return 301 https:\/\/\$host\$request_uri;/);
+  assert.equal((secure.match(/proxy_pass/g) || []).length, 1);
   for (const domains of [['x.com;bad'], ['-a.com'], ['x'], ['a..com']]) assert.throws(() => generateVhost({ ...options, domains }));
   for (const upstream of ['http://app:0', 'http://app:65536', 'http://app:80;bad', 'https://app:80']) assert.throws(() => generateVhost({ ...options, upstream }));
   assert.throws(() => generateVhost({ ...options, webroot: '/a/../b' }));

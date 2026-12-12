@@ -116,4 +116,6 @@ Konteyner tafsilotlaridagi **Resurslar** bo‘limida CPU, xotira, xotira va swap
 
 ## Nginx virtual hostlari
 
+SSL parametrlari bilan yaratilgan Nginx shabloni HTTP so‘rovlarini HTTPS’ga yo‘naltiradi; ACME challenge yo‘li HTTP orqali ochiq qoladi.
+
 `NGINX_MODE=docker` yoki `host` bo‘lsa, Nginx menyusida virtual hostlarni ko‘rish, yaratish va tahrirlash mumkin; standart `off`. `NGINX_CONTAINER` standartda `nginx`, `NGINX_CONF_DIR` va `NGINX_CONF_DIR_IN_CONTAINER` standartda `/etc/nginx/conf.d`, `CERTBOT_WEBROOT` esa `/var/www/certbot`. Masalan, konteynerga ulangan host katalogi uchun `NGINX_CONF_DIR=/opt/nginx/conf.d` kiriting. Docker rejimida konteyner ichidagi konfiguratsiya katalogi shu host katalogiga ulangan bo‘lishi kerak. ACME webroot ham Nginx va certbot uchun bir xil fayllarga ulangan bo‘lsin. O‘zgartirishlar sudo tasdig‘i bilan tekshiriladi, xato bo‘lsa avvalgi fayl tiklanadi; eski nusxalar konfiguratsiya katalogidagi yashirin `.dashboard-backup-*` fayllarda saqlanadi (oxirgi 20 tasi). Hostda `python3` kerak. Yangi vhost faqat HTTP bilan yaratiladi; konteynerlar bir tarmoqda bo‘lishi kerak.

@@ -83,7 +83,7 @@ function generateVhost({ domains, upstream, websocket = false, ssl = null, bodyS
   if (!safePath(webroot) || (ssl && (!safePath(ssl.cert) || !safePath(ssl.key)))) throw Error('Fayl yo‘li noto‘g‘ri');
   const names = domains.join(' ');
   const proxy = `    location / {\n        proxy_pass ${upstream};\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n${websocket ? '        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n' : ''}    }\n`;
-  const block = tls => `server {\n    listen ${tls ? '443 ssl' : '80'};\n    server_name ${names};\n    client_max_body_size ${bodySize};\n${tls ? `    ssl_certificate ${ssl.cert};\n    ssl_certificate_key ${ssl.key};\n` : ''}    location /.well-known/acme-challenge/ {\n        root ${webroot};\n    }\n${proxy}}\n`;
+  const block = tls => `server {\n    listen ${tls ? '443 ssl' : '80'};\n    server_name ${names};\n    client_max_body_size ${bodySize};\n${tls ? `    ssl_certificate ${ssl.cert};\n    ssl_certificate_key ${ssl.key};\n` : ''}    location /.well-known/acme-challenge/ {\n        root ${webroot};\n    }\n${ssl && !tls ? '    location / {\n        return 301 https://$host$request_uri;\n    }\n' : proxy}}\n`;
   return block(false) + (ssl ? '\n' + block(true) : '');
 }
 
