@@ -1,4 +1,15 @@
 const http = require('http');
+const ipfilter = require('./ipfilter'), securityHeaders = require('./security-headers');
+const blockedAudit = new Map();
+function allowRequest(req) {
+  if (ipfilter.allowed(req)) return true;
+  const ip = ipfilter.clientIp(req), now = Date.now(), last = blockedAudit.get(ip);
+  if (last === undefined || now - last >= 60000) {
+    for (const [key,time] of blockedAudit) if (now-time >= 60000) blockedAudit.delete(key);
+    blockedAudit.set(ip, now); auth.audit(req, 'ip.blocked');
+  }
+  return false;
+}
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -14,7 +25,7 @@ const host = process.env.HOST || '127.0.0.1', port = Number(process.env.PORT || 
 const allowedOrigins=new Set([...(process.env.PUBLIC_ORIGIN||'').split(',').map(x=>x.trim()).filter(Boolean),`http://127.0.0.1:${port}`,`http://localhost:${port}`]);
 function docker(args) { return new Promise((resolve, reject) => execFile('docker', args, {timeout: 120000, maxBuffer: 10 * 1024 * 1024}, (err, stdout, stderr) => err ? reject(new Error((stderr || err.message).trim())) : resolve(args[0] === 'logs' ? stdout + stderr : stdout))); }
 function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x)) : []; }
-function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(JSON.stringify(data)); }
+function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(data)); }
 const hostmetrics=require('./hostmetrics'), hostmanage=require('./hostmanage'), {hostExec,hostSpawnArgs}=require('./hostexec');
 const security=require('./security').createSecurity();
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
@@ -31,14 +42,15 @@ const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dat
 track(monitor.sample());
 const monitorTimer=setInterval(()=>track(monitor.sample()),15000);
 const server = http.createServer(async (req,res) => {
+  securityHeaders.apply(req,res);
   const url = new URL(req.url, `http://${host}:${port}`);
-  res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Content-Type-Options','nosniff');
+  if (url.pathname !== '/api/health' && !allowRequest(req)) return json(res,403,{error:'IP manzilga ruxsat berilmagan'});
   const isApi=url.pathname.startsWith('/api/'), origin=req.headers.origin;
   if((origin&&!allowedOrigins.has(origin))||(isApi&&!['GET','HEAD'].includes(req.method)&&!allowedOrigins.has(origin)))return json(res,403,{error:'Origin ruxsat etilmagan'});
   try {
     if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,version});
     if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
-    const publicPage=req.method==='GET'&&['/login','/login.js','/style.css'].includes(url.pathname);
+    const publicPage=req.method==='GET'&&['/login','/login.js','/style.css','/login.css'].includes(url.pathname);
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
@@ -127,15 +139,16 @@ const server = http.createServer(async (req,res) => {
       return json(res,404,{error:'Topilmadi'});
     }
   const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
-  if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)})}
-  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/login','/login.js'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
-  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','login.html':'text/html','login.js':'text/javascript'};
-  fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(data)});
+  if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(data)})}
+  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
+  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
+  fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8'});res.end(data)});
   } catch(e) { if(!res.headersSent)json(res,500,{error:e.message});else res.destroy(); }
 });
 const sockets = new WebSocketServer({noServer:true,maxPayload:65536});
 server.on('upgrade',async(req,socket,head)=>{
   const origin=req.headers.origin;
+  if (!allowRequest(req)) { const h=securityHeaders.headers(req); socket.end('HTTP/1.1 403 Forbidden\r\n'+Object.entries(h).map(([k,v])=>k+': '+v+'\r\n').join('')+'Connection: close\r\nContent-Length: 0\r\n\r\n'); return; }
   if(shuttingDown){socket.destroy();return}
   if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);

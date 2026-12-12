@@ -18,6 +18,10 @@ Panelga login va parol bilan kiriladi; 2FA yoqilgan bo‘lsa authenticator kodi 
 
 `dockerdash` foydalanuvchisi `docker` guruhida ishlaydi. Docker socket’iga kirish host’dagi root huquqiga teng: panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llasin, HTTPS ortida saqlasin. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Host amallari Docker orqali bajariladi.
 
+## HTTP himoyasi va IP cheklovi
+
+Javoblarda qat’iy CSP va boshqa xavfsizlik sarlavhalari qo‘llanadi; HTTPS uchun HSTS yoqiladi. `ALLOWED_IPS` orqali IP yoki CIDR manzillarini vergul bilan ko‘rsating. Bo‘sh qiymat barcha manzillarga ruxsat beradi; `/api/health` cheklovdan mustasno. `TRUST_PROXY=1` bo‘lsa, `TRUSTED_PROXIES` ro‘yxatidagi proxylar orqali X-Forwarded-For zanjiri o‘ngdan tekshiriladi. Faqat haqiqatan ishonchli proxylarni kiriting; noto‘g‘ri IP yoki CIDR konfiguratsiyasi xizmat ishga tushishini to‘xtatadi.
+
 ## Ubuntu yoki Debian serverga o‘rnatish
 
 1. Domenning DNS yozuvini server IP manziliga yo‘naltiring. Docker Engine va Compose, Node.js 20+, npm, tar, make, g++, python3, curl, git va Caddy o‘rnating. Node tizim foydalanuvchisi uchun ochiq joyda bo‘lsin.
@@ -62,6 +66,8 @@ Ogohlantirishlar → Sozlamalar bo‘limida ko‘rsatilgan tartibda `@BotFather`
 | `PORT` | `3003` — panel porti |
 | `PUBLIC_ORIGIN` | Ruxsat etilgan tashqi Origin manzillari, vergul bilan ajratiladi |
 | `TRUST_PROXY` | `1` Caddy ortida proxy ma’lumotlariga ishonadi; standartda o‘chiq |
+| `ALLOWED_IPS` | Ruxsat etilgan IPv4/IPv6 va CIDR ro‘yxati; bo‘sh bo‘lsa cheklov yo‘q |
+| `TRUSTED_PROXIES` | Ishonchli proxy IP/CIDR ro‘yxati; standart `127.0.0.1,::1,172.16.0.0/12` |
 | `COOKIE_SECURE` | Standartda yoqilgan; `0` faqat mahalliy HTTP uchun |
 | `DATA_DIR` | Standartda loyiha ichidagi `data`; xizmatda `/var/lib/docker-dashboard` |
 | `BACKUP_DIR` | Standartda `DATA_DIR/backups` |

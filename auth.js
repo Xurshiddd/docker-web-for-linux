@@ -9,7 +9,7 @@ const COOKIE = 'dd_session';
 const SESSION_IDLE = 2 * 3600e3, SESSION_MAX = 12 * 3600e3;
 const MAX_FAILS = 5, FAIL_WINDOW = 15 * 60e3, BLOCK_TIME = 15 * 60e3;
 const cookieSecure = process.env.COOKIE_SECURE !== '0';
-const trustProxy = process.env.TRUST_PROXY === '1';
+const { clientIp } = require('./ipfilter');
 
 const sessions = new Map(), failures = new Map(), tickets = new Map();
 const TICKET_LIFETIME = 5 * 60e3;
@@ -49,10 +49,6 @@ function verifyTotp(secret, code, commit = true) {
   return false;
 }
 
-function clientIp(req) {
-  if (trustProxy) { const f = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean); if (f.length) return f[f.length - 1]; }
-  return req.socket.remoteAddress || '';
-}
 function parseCookies(req) { const out = {}; for (const part of String(req.headers.cookie || '').split(';')) { const i = part.indexOf('='); if (i > 0) try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {} } return out; }
 function cookie(value, maxAge) { return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${cookieSecure ? '; Secure' : ''}`; }
 
