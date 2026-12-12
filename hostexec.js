@@ -7,3 +7,16 @@ let runner=defaultRunner;
 function setRunner(fn){runner=fn||defaultRunner}
 async function hostExec(argv,{timeout=30000,input,maxBuffer=10*1024*1024,onOutput}={}){const result=await runner(hostSpawnArgs(argv),{timeout,input,maxBuffer,onOutput});if(result.code!==0)throw Error('Host buyrug‘i bajarilmadi: '+(result.stderr||`kod ${result.code}`).slice(0,2048));return result}
 module.exports={hostExec,hostSpawnArgs,setRunner};
+
+// Streaming transfers must also use the same isolated host execution setup.
+function hostStream(argv) {
+  const args = hostSpawnArgs(argv);
+  const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+  const name = args[args.indexOf('--name') + 1];
+  child.cancel = () => {
+    child.kill('SIGKILL');
+    execFile('docker', ['rm', '-f', name], () => {});
+  };
+  return child;
+}
+module.exports.hostStream = hostStream;
