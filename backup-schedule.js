@@ -25,11 +25,12 @@ function retentionSelection(files,settings,now=Date.now()) {
   return selected;
 }
 function validateSchedule(b) {
-  const keys=['name','type','target','frequency','everyHours','time','weekday','monthday','keepLast','enabled'];
+  const keys=['name','type','target','frequency','everyHours','time','weekday','monthday','keepLast','enabled','offsite'];
   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!keys.includes(k))||typeof b.name!=='string'||!b.name.trim()||b.name.length>100||/[\x00-\x1f\x7f]/.test(b.name)||!['volume','database','project'].includes(b.type)||typeof b.target!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$/.test(b.target)||b.type==='project'&&!/^[a-z0-9][a-z0-9_-]*$/.test(b.target)||!['hourly','daily','weekly','monthly'].includes(b.frequency)||typeof b.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)||!Number.isInteger(b.weekday)||b.weekday<0||b.weekday>6||!Number.isInteger(b.monthday)||b.monthday<1||b.monthday>28||!Number.isInteger(b.keepLast)||b.keepLast<1||b.keepLast>100||typeof b.enabled!=='boolean'||(b.frequency==='hourly'?!Number.isInteger(b.everyHours)||b.everyHours<1||b.everyHours>24:b.everyHours!==undefined&&b.everyHours!==null))throw Error('Jadval ma’lumotlari noto‘g‘ri');
+  if (b.offsite !== undefined && (!b.offsite || typeof b.offsite !== 'object' || Array.isArray(b.offsite) || Object.keys(b.offsite).some(k => k !== 'targets') || !Array.isArray(b.offsite.targets) || b.offsite.targets.length > 100 || new Set(b.offsite.targets).size !== b.offsite.targets.length || b.offsite.targets.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)))) throw Error('Tashqi manzillar noto‘g‘ri');
   return {...b,name:b.name.trim(),everyHours:b.frequency==='hourly'?b.everyHours:null};
 }
-function createScheduler({dir,backups,auth,docker,lines,alerts,now=()=>Date.now()}) {
+function createScheduler({dir,backups,auth,docker,lines,alerts,offsite,now=()=>Date.now()}) {
   fs.mkdirSync(dir,{recursive:true,mode:0o700});const scheduleFile=path.join(dir,'backup-schedules.json'),settingsFile=path.join(dir,'backup-settings.json'),summaryFile=path.join(dir,'backup-summary.json');
   function read(file,fallback){try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch(e){if(e.code==='ENOENT')return fallback;throw e}}
   function write(file,value){const tmp=file+'.'+crypto.randomBytes(8).toString('hex');try{fs.writeFileSync(tmp,JSON.stringify(value,null,2),{mode:0o600,flag:'wx'});fs.renameSync(tmp,file)}finally{try{fs.unlinkSync(tmp)}catch{}}}
@@ -44,7 +45,19 @@ function createScheduler({dir,backups,auth,docker,lines,alerts,now=()=>Date.now(
     let job;try{job=await backups.start(s.type,s.target,docker,lines)}catch(e){if(/ko‘pi bilan 2 ta backup|allaqachon bajarilmoqda/.test(e.message)){if(due)pending.set(s.id,due);return null} s.lastRun=new Date(now()).toISOString();s.lastStatus='error';s.lastError=e.message;s.lastFile=null;save();auth.audit(req,'backup.schedule.failed',{id:s.id,error:e.message});alerts.raise('critical','Jadvaldagi backup xatosi',s.name+': '+e.message,'backup');return null}
     pending.delete(s.id);s.lastRun=new Date(now()).toISOString();s.lastStatus='running';s.lastError=null;s.lastFile=null;running.set(s.id,job.id);save();auth.audit(req,'backup.schedule.run',{id:s.id,job:job.id});return job;
   }
-  backups.onJobFinished(job=>{if(job.status==='done'){summary.created=summary.created.filter(t=>t>now()-DAY);summary.created.push(now());write(summaryFile,summary)}const entry=[...running].find(([,id])=>id===job.id);if(entry){running.delete(entry[0]);const s=schedules.find(x=>x.id===entry[0]);if(s){s.lastStatus=job.status;s.lastError=job.error;s.lastFile=job.file;save();if(job.status==='done')retention(async()=>{const files=(await backups.list()).files;await removeSelected(keepLastSelection(files,s.type,s.target,s.keepLast),'keep_last');await globalRetention()}).catch(()=>{});}}if(!entry||job.status!=='done')retention(globalRetention).catch(()=>{})});
+  backups.onJobFinished(job=>{if(job.status==='done'){summary.created=summary.created.filter(t=>t>now()-DAY);summary.created.push(now());write(summaryFile,summary)}const entry=[...running].find(([,id])=>id===job.id);if(entry){running.delete(entry[0]);const s=schedules.find(x=>x.id===entry[0]);if(s){s.lastStatus=job.status;s.lastError=job.error;s.lastFile=job.file;save();if(job.status==='done') {
+      const release = s.offsite?.targets?.length && offsite && backups.hold ? backups.hold(job.file) : () => {};
+      for (const id of s.offsite?.targets || []) {
+        try {
+          if (!offsite) throw Error('Tashqi backup xizmati mavjud emas');
+          offsite.enqueue('upload', id, job.file, { prune: true });
+        } catch (e) {
+          auth.audit(null, 'offsite.schedule.failed', { target: id, file: job.file });
+          alerts.raise('critical', 'Tashqi backup xatosi', 'Manzil: ' + id + '; navbatga qo‘shilmadi', 'offsite_failed');
+        }
+      }
+      retention(async()=>{try{if(s.offsite?.targets?.length && offsite)await offsite.drain()}finally{release()}const files=(await backups.list()).files;await removeSelected(keepLastSelection(files,s.type,s.target,s.keepLast),'keep_last');await globalRetention()}).catch(()=>{});
+    }}}if(!entry||job.status!=='done')retention(globalRetention).catch(()=>{})});
   async function tick(startup=false){if(busy)return;busy=true;try{const t=now();for(const s of schedules){if(!s.enabled||running.has(s.id))continue;const base=new Date(Math.max(Date.parse(s.lastRun||s.createdAt),Date.parse(s.dueAfter||s.createdAt)));if(!Number.isFinite(+base))continue;let due=nextRun(s,base);if(due<=t){if(startup&&t-due>=DAY){let cursor=new Date(t-DAY-1);due=nextRun(s,cursor);if(due>t){s.dueAfter=new Date(t).toISOString();save();continue}}pending.set(s.id,due)}if(pending.has(s.id))await run(s,null,pending.get(s.id))}if(t-lastRetention>=3600000){lastRetention=t;await retention(globalRetention)}const date=new Date(t),key=`${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;if(settings.dailySummary&&summary.lastSummary!==key){summary.lastSummary=key;summary.created=summary.created.filter(x=>x>t-DAY);write(summaryFile,summary);const files=(await backups.list()).files;const count=summary.created.length,size=files.filter(f=>!f.downloaded).reduce((n,f)=>n+f.size,0);alerts.raise('info','Kunlik backup hisoboti',`${count} ta backup; serverdagi yuklab olinmagan hajm: ${human(size)}`,'backup')}}finally{busy=false}}
   async function body(req){let raw='';for await(const c of req){raw+=c;if(raw.length>8192)throw Error('So‘rov juda katta')}return JSON.parse(raw||'{}')}
   async function handle(req,res,url,json){if(!/^\/api\/backups\/(schedules|settings)(?:\/|$)/.test(url.pathname))return false;try{return await route(req,res,url,json)}catch(e){if(res.headersSent)throw e;json(res,400,{error:e instanceof SyntaxError?'JSON noto‘g‘ri':e.message});return true}}

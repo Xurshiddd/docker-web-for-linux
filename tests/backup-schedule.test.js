@@ -16,3 +16,5 @@ test('nextRun crosses midnight and month end for hourly and daily schedules',()=
   assert.deepEqual(nextRun({...base,time:'00:05'},new Date(2024,0,31,23,59)),new Date(2024,1,1,0,5));
   assert.deepEqual(nextRun({...base,frequency:'hourly',everyHours:2,time:'00:15'},new Date(2024,0,31,23,59)),new Date(2024,1,1,0,15));
 });
+
+test('validates optional offsite target IDs',()=>{const id='12345678-1234-1234-1234-123456789abc';assert.deepEqual(validateSchedule({...base,offsite:{targets:[id]}}).offsite.targets,[id]);assert.throws(()=>validateSchedule({...base,offsite:{targets:['../bad']}}));assert.throws(()=>validateSchedule({...base,offsite:{targets:[id,id]}}))});

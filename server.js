@@ -38,7 +38,8 @@ const alerts=require('./alerts').createAlerts(auth.dataDir,{
   containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));const want=containers.filter(c=>c.State==='running'||c.State==='exited'),apply=info=>{const c=want.find(x=>info.Id&&info.Id.startsWith(x.ID));if(!c)return;if(Number.isFinite(info.RestartCount))c.RestartCount=info.RestartCount;c.InspectState=info.State};const fmt='{"Id":{{json .Id}},"RestartCount":{{json .RestartCount}},"State":{{json .State}}}';for(let i=0;i<want.length;i+=100){const ids=want.slice(i,i+100).map(c=>c.ID);try{lines(await docker(['inspect','-f',fmt,...ids])).forEach(apply)}catch{await Promise.all(ids.map(async id=>{try{lines(await docker(['inspect','-f',fmt,id])).forEach(apply)}catch{}}))}}return {containers,events:monitor.snapshot().events}},
   systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
 });
-const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts});
+const offsite=require('./offsite').createOffsite({dir:auth.dataDir,auth,alerts});
+const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts,offsite});
 track(monitor.sample());
 const monitorTimer=setInterval(()=>track(monitor.sample()),15000);
 const server = http.createServer(async (req,res) => {
@@ -58,6 +59,7 @@ const server = http.createServer(async (req,res) => {
       if(await uptime.handle(req,res,url,json,auth))return;
       if(await alerts.handle(req,res,url,json,auth))return;
       if(await security.handle(req,res,url,json,auth))return;
+      if(await offsite.handle(req,res,url,json))return;
       if(await backupScheduler.handle(req,res,url,json))return;
       if(await backups.handle(req,res,url,json,docker,lines))return;
       if(req.method==='GET'&&url.pathname==='/api/host/services')return json(res,200,{services:await hostmanage.services()});
@@ -182,7 +184,7 @@ async function shutdown() {
   server.closeIdleConnections?.();
   for (const ws of sockets.clients) { ws.cleanupTerminal?.(); ws.terminate(); }
   await closed;
-  await Promise.allSettled([alerts.drain(), uptime.drain(), backups.drain(), ...pending]);
+  await Promise.allSettled([alerts.drain(), uptime.drain(), backups.drain(), offsite.drain(), ...pending]);
   await backupScheduler.drain();
   while (pending.size) await Promise.allSettled([...pending]);
   clearTimeout(hard);

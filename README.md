@@ -54,6 +54,10 @@ Backuplar bo‘limida nusxa yarating → kompyuterga yuklab oling → kerak bo�
 
 Jadvallar soatlik, kunlik, haftalik yoki oylik ishlaydi va serverning mahalliy vaqtidan foydalanadi. Har bir jadval uchun saqlanadigan nusxalar soni belgilanadi; muvaffaqiyatli backupdan keyin ortiqcha eski nusxalar yuklab olinmagan bo‘lsa ham o‘chirilishi mumkin. Saqlash sozlamalarida yuklab olingan fayllarning yoshi, umumiy hajm chegarasi va yuklab olinmagan fayllarni hajm chegarasida o‘chirish ruxsatini sozlash mumkin. Har bir manbaning so‘nggi 24 soatdagi yagona nusxasi avtomatik tozalashdan himoyalangan. Standart katalog `/var/lib/docker-dashboard/backups`.
 
+## Tashqi backup uchun tayyorgarlik
+
+S3 va SFTP manzillari `/api/offsite/targets` orqali boshqariladi; maxfiy maydonlar API javoblarida ko‘rsatilmaydi. Jadvalga `offsite: {"targets": ["manzil-id"]}` qo‘shilsa, muvaffaqiyatli backup navbat orqali yuboriladi va manzilning `keepLast` qoidasiga ko‘ra eski panel backuplari tozalanadi. Holat va oxirgi 50 natija `/api/offsite/status` da mavjud. Rclone Docker image ishlatadi; Docker daemon uchun backup katalogi hostda mavjud bo‘lishi kerak. Yuklab olish mavjud faylni almashtirmaydi.
+
 ## Telegram
 
 Ogohlantirishlar → Sozlamalar bo‘limida ko‘rsatilgan tartibda `@BotFather` orqali bot yarating, unga `/start` yuboring, tokenni saqlang va chatni aniqlang. Chat ID ni saqlab, xabarlarni yoqing va sinov xabari yuboring. Shu bo‘limda qoidalar va sokin vaqt sozlanadi.
