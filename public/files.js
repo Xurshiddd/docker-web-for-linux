@@ -213,7 +213,7 @@ filesPage.addEventListener('drop', event => {
 });
 document.querySelector('[data-tab="files"]').addEventListener('click', () => loadFiles());
 
-document.addEventListener('click', event => {
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', event => {
   for (const menu of document.querySelectorAll('.files-more[open]')) {
     if (!menu.contains(event.target) || event.target.closest('.files-menu button')) menu.open = false;
   }
