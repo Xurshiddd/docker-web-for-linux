@@ -109,3 +109,7 @@ Ishlayotgan konteynerlarning registry manifest digestlari lokal RepoDigest bilan
 ## Spidometrlar
 
 Umumiy va Server sahifalarida CPU, RAM, asosiy disk va mavjud harorat spidometrlarda ko‘rinadi. Serverda yuklama va so‘nggi bir soatga moslanadigan tarmoq tezligi, resurslar tarixida esa tanlangan konteynerlarning joriy CPU va RAM sarfi ko‘rsatiladi. RAM shkalasi serverning umumiy xotirasiga nisbatan; rangli zonalar mavjud yoqilgan ogohlantirish chegaralaridan foydalanadi.
+
+## Konteyner resurs chegaralari
+
+Konteyner tafsilotlaridagi **Resurslar** bo‘limida CPU, xotira, xotira va swap jami hamda qayta ishga tushirish siyosatini ko‘rish va o‘zgartirish mumkin. Xotira baytlarda kiritiladi; 0 chegarasiz xotira yoki standart swap qiymatini, swap uchun -1 esa cheksiz qiymatni bildiradi. O‘zgartirish sudo tasdig‘ini talab qiladi va audit jurnaliga yoziladi. Compose konteyneri qayta yaratilganda Compose faylidagi sozlamalar qaytadi.

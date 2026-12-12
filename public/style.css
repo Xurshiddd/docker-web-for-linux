@@ -176,3 +176,16 @@ input[type=checkbox]{accent-color:var(--accent,#2563eb)}
 .gauge-extra{min-height:1.4em;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 @media(max-width:639px){.host-cards,.gauge-grid,#overview-server-data{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gauge-card{padding:6px}}
 @media(prefers-reduced-motion:reduce){.gauge-needle{transition:none}}
+
+.container-resources {
+  border-top: 1px solid var(--border);
+  margin-top: 20px;
+  padding-top: 12px;
+}
+.container-resources .settings-form {
+  max-width: 100%;
+}
+.container-resources input,
+.container-resources select {
+  max-width: 100%;
+}

@@ -18,6 +18,7 @@ const { WebSocketServer } = require('ws');
 const { createMonitor } = require('./monitoring');
 const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
 const version = require('./package.json').version;
+const containerResources = require('./container-resources');
 const pending = new Set();
 function track(p) { pending.add(p); p.finally(()=>pending.delete(p)).catch(()=>{}); return p; }
 let shuttingDown = false;
@@ -106,7 +107,33 @@ const server = http.createServer(async (req,res) => {
       if (req.method === 'GET' && inspectMatch) {
         const id = decodeURIComponent(inspectMatch[1]);
         if (!/^[a-f0-9]{12,64}$/.test(id)) return json(res,400,{error:'Noto‘g‘ri identifikator'});
-        const c=JSON.parse(await docker(['inspect',id]))[0]; return json(res,200,{container:{Id:c.Id,Name:c.Name,Created:c.Created,State:c.State,Image:c.Config.Image,Ports:c.NetworkSettings.Ports,Networks:Object.keys(c.NetworkSettings.Networks||{}),Mounts:c.Mounts.map(m=>({Type:m.Type,Name:m.Name,Source:m.Source,Destination:m.Destination,Mode:m.Mode}))}});
+        const c=JSON.parse(await docker(['inspect',id]))[0]; return json(res,200,{container:{Id:c.Id,Name:c.Name,Created:c.Created,State:c.State,Image:c.Config.Image,Ports:c.NetworkSettings.Ports,Networks:Object.keys(c.NetworkSettings.Networks||{}),Mounts:c.Mounts.map(m=>({Type:m.Type,Name:m.Name,Source:m.Source,Destination:m.Destination,Mode:m.Mode})),Resources:containerResources.inspectResources(c)}});
+      }
+      const resourcesMatch = url.pathname.match(/^\/api\/containers\/([a-f0-9]{12,64})\/resources$/);
+      if (req.method === 'POST' && resourcesMatch) {
+        if (!auth.requireSudo(req, res, json)) return;
+        let raw = '';
+        for await (const chunk of req) {
+          raw += chunk;
+          if (raw.length > 4096) return json(res, 400, {error:'So‘rov juda katta'});
+        }
+        let body;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return json(res, 400, {error:'JSON noto‘g‘ri'});
+        }
+        const id = resourcesMatch[1];
+        const container = JSON.parse(await docker(['inspect', id]))[0];
+        let args;
+        try {
+          args = containerResources.updateArgs(id, body, containerResources.inspectResources(container));
+        } catch (error) {
+          return json(res, 400, {error:error.message});
+        }
+        auth.audit(req, 'container.resources.update', {id, resources:body});
+        await docker(args);
+        return json(res, 200, {ok:true});
       }
       const projectLogs = url.pathname.match(/^\/api\/projects\/([^/]+)\/logs$/);
       if (req.method === 'GET' && projectLogs) {
@@ -144,9 +171,12 @@ const server = http.createServer(async (req,res) => {
     }
   const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
   if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(data)})}
-  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/gauge.js','/offsite.js','/image-updates.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
-  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','gauge.js':'text/javascript','offsite.js':'text/javascript','image-updates.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
-  fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8'});res.end(data)});
+  // Pages map to their HTML; any other top-level public/*.js or *.css file is served by name.
+  const pages={'/':'index.html','/index.html':'index.html','/login':'login.html'};
+  const name=pages[url.pathname]||(/^\/[a-z0-9-]+\.(js|css)$/.test(url.pathname)?url.pathname.slice(1):null);
+  if(req.method !== 'GET' || !name) {res.writeHead(404); return res.end('Not found');}
+  const types={html:'text/html',js:'text/javascript',css:'text/css'};
+  fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name.split('.').pop()]+'; charset=utf-8'});res.end(data)});
   } catch(e) { if(!res.headersSent)json(res,500,{error:e.message});else res.destroy(); }
 });
 const sockets = new WebSocketServer({noServer:true,maxPayload:65536});
