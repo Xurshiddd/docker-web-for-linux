@@ -1,0 +1,12 @@
+node_modules/
+public/vendor/
+data/
+*.md
+*.html
+*.css
+*.json
+*.py
+*.sh
+*.yaml
+*.yml
+tests/fixtures/

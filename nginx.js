@@ -70,27 +70,53 @@ elif op == 'rename':
 `;
 
 function validDomain(domain) {
-  return typeof domain === 'string' && domain.length <= 253 && domain.includes('.') && domain.split('.').every(part => /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)$/.test(part));
+  return (
+    typeof domain === 'string' &&
+    domain.length <= 253 &&
+    domain.includes('.') &&
+    domain.split('.').every(part => /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)$/.test(part))
+  );
 }
 
-function generateVhost({ domains, upstream, websocket = false, ssl = null, bodySize = '10m', webroot = '/var/www/certbot' }) {
-  if (!Array.isArray(domains) || !domains.length || domains.length > 50 || !domains.every(validDomain)) throw Error('Domen noto‘g‘ri');
-  if (typeof upstream !== 'string' || !/^http:\/\/[a-zA-Z0-9][a-zA-Z0-9.-]*:[0-9]{1,5}$/.test(upstream)) throw Error('Maqsad manzili noto‘g‘ri');
+function generateVhost({
+  domains,
+  upstream,
+  websocket = false,
+  ssl = null,
+  bodySize = '10m',
+  webroot = '/var/www/certbot'
+}) {
+  if (!Array.isArray(domains) || !domains.length || domains.length > 50 || !domains.every(validDomain))
+    throw Error('Domen noto‘g‘ri');
+  if (typeof upstream !== 'string' || !/^http:\/\/[a-zA-Z0-9][a-zA-Z0-9.-]*:[0-9]{1,5}$/.test(upstream))
+    throw Error('Maqsad manzili noto‘g‘ri');
   const port = Number(upstream.split(':').pop());
   if (port < 1 || port > 65535) throw Error('Maqsad porti noto‘g‘ri');
   if (!/^[1-9][0-9]{0,5}[kKmMgG]?$/.test(bodySize)) throw Error('Tana hajmi noto‘g‘ri');
-  const safePath = value => typeof value === 'string' && /^\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+\/?$/.test(value) && !value.split('/').includes('..');
+  const safePath = value =>
+    typeof value === 'string' &&
+    /^\/(?:[a-zA-Z0-9._-]+\/)*[a-zA-Z0-9._-]+\/?$/.test(value) &&
+    !value.split('/').includes('..');
   if (!safePath(webroot) || (ssl && (!safePath(ssl.cert) || !safePath(ssl.key)))) throw Error('Fayl yo‘li noto‘g‘ri');
   const names = domains.join(' ');
   const proxy = `    location / {\n        proxy_pass ${upstream};\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n${websocket ? '        proxy_http_version 1.1;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n' : ''}    }\n`;
-  const block = tls => `server {\n    listen ${tls ? '443 ssl' : '80'};\n    server_name ${names};\n    client_max_body_size ${bodySize};\n${tls ? `    ssl_certificate ${ssl.cert};\n    ssl_certificate_key ${ssl.key};\n` : ''}    location /.well-known/acme-challenge/ {\n        root ${webroot};\n    }\n${ssl && !tls ? '    location / {\n        return 301 https://$host$request_uri;\n    }\n' : proxy}}\n`;
+  const block = tls =>
+    `server {\n    listen ${tls ? '443 ssl' : '80'};\n    server_name ${names};\n    client_max_body_size ${bodySize};\n${tls ? `    ssl_certificate ${ssl.cert};\n    ssl_certificate_key ${ssl.key};\n` : ''}    location /.well-known/acme-challenge/ {\n        root ${webroot};\n    }\n${ssl && !tls ? '    location / {\n        return 301 https://$host$request_uri;\n    }\n' : proxy}}\n`;
   return block(false) + (ssl ? '\n' + block(true) : '');
 }
 
 function parseConfig(content) {
   const clean = content.replace(/#.*$/gm, '');
-  const values = key => [...clean.matchAll(new RegExp('(?:^|[;{}\\s])' + key + '\\s+([^;]+);', 'gm'))].flatMap(match => match[1].trim().split(/\s+/));
-  return { serverNames: values('server_name'), listens: values('listen').filter(x => /^(?:\d+|\[[^\]]+\]:\d+|[^:]+:\d+)$/.test(x)), ssl: /(?:^|[;{}\s])(?:ssl_certificate|ssl)\s+/.test(clean) || /\blisten\s+[^;]*\bssl\b/.test(clean), proxies: values('proxy_pass') };
+  const values = key =>
+    [...clean.matchAll(new RegExp('(?:^|[;{}\\s])' + key + '\\s+([^;]+);', 'gm'))].flatMap(match =>
+      match[1].trim().split(/\s+/)
+    );
+  return {
+    serverNames: values('server_name'),
+    listens: values('listen').filter(x => /^(?:\d+|\[[^\]]+\]:\d+|[^:]+:\d+)$/.test(x)),
+    ssl: /(?:^|[;{}\s])(?:ssl_certificate|ssl)\s+/.test(clean) || /\blisten\s+[^;]*\bssl\b/.test(clean),
+    proxies: values('proxy_pass')
+  };
 }
 
 function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
@@ -100,7 +126,14 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
   const container = env.NGINX_CONTAINER || 'nginx';
   const webroot = env.CERTBOT_WEBROOT || '/var/www/certbot';
   if (!['off', 'docker', 'host'].includes(mode)) throw Error('NGINX_MODE noto‘g‘ri');
-  if (!path.posix.isAbsolute(dir) || path.posix.normalize(dir) !== dir || !path.posix.isAbsolute(containerDir) || path.posix.normalize(containerDir) !== containerDir || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)) throw Error('Nginx sozlamasi noto‘g‘ri');
+  if (
+    !path.posix.isAbsolute(dir) ||
+    path.posix.normalize(dir) !== dir ||
+    !path.posix.isAbsolute(containerDir) ||
+    path.posix.normalize(containerDir) !== containerDir ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(container)
+  )
+    throw Error('Nginx sozlamasi noto‘g‘ri');
   let pending = Promise.resolve();
   function locked(fn) {
     const task = pending.then(fn, fn);
@@ -111,11 +144,16 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
     if (typeof name !== 'string' || !filePattern.test(name) || name.length > 200) throw Error('Fayl nomi noto‘g‘ri');
   }
   async function file(op, name, extra = {}) {
-    const result = await hostExec(['python3', '-c', hostScript], { input: JSON.stringify({ dir, op, name, ...extra }), maxBuffer: 2 * 1024 * 1024 });
+    const result = await hostExec(['python3', '-c', hostScript], {
+      input: JSON.stringify({ dir, op, name, ...extra }),
+      maxBuffer: 2 * 1024 * 1024
+    });
     return result.stdout;
   }
   async function run(args) {
-    const result = await hostExec(mode === 'docker' ? ['docker', 'exec', container, 'nginx', ...args] : ['nginx', ...args]);
+    const result = await hostExec(
+      mode === 'docker' ? ['docker', 'exec', container, 'nginx', ...args] : ['nginx', ...args]
+    );
     return [result.stdout, result.stderr].filter(Boolean).join('\n');
   }
   async function list() {
@@ -133,12 +171,17 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
   async function change(name, enabled, action, content, create = false) {
     validate(name);
     if (typeof enabled !== 'boolean') throw Error('Holat noto‘g‘ri');
-    if (action === 'write' && (typeof content !== 'string' || Buffer.byteLength(content) > 1048576 || content.includes('\0'))) throw Error('Fayl mazmuni noto‘g‘ri');
+    if (
+      action === 'write' &&
+      (typeof content !== 'string' || Buffer.byteLength(content) > 1048576 || content.includes('\0'))
+    )
+      throw Error('Fayl mazmuni noto‘g‘ri');
     return locked(async () => {
       const entries = JSON.parse(await file('list'));
       const current = name + (enabled ? '' : '.disabled');
       const target = name + (enabled ? '.disabled' : '');
-      if (create && (entries.includes(name) || entries.includes(name + '.disabled'))) throw Error('Fayl allaqachon mavjud');
+      if (create && (entries.includes(name) || entries.includes(name + '.disabled')))
+        throw Error('Fayl allaqachon mavjud');
       if (!create && !entries.includes(current)) throw Error('Fayl topilmadi');
       const old = create ? null : await file('read', current);
       try {
@@ -168,7 +211,8 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
     try {
       if (req.method === 'GET') auth.audit(req, 'nginx.read', { path: url.pathname });
       if (req.method === 'GET' && url.pathname === '/api/nginx') return json(res, 200, { files: await list() });
-      if (req.method === 'GET' && url.pathname === '/api/nginx/test') return json(res, 200, { output: await locked(() => run(['-t'])) });
+      if (req.method === 'GET' && url.pathname === '/api/nginx/test')
+        return json(res, 200, { output: await locked(() => run(['-t'])) });
       if (req.method === 'GET' && url.pathname === '/api/nginx/file') {
         const name = url.searchParams.get('name');
         validate(name);
@@ -186,8 +230,16 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
         const action = body.action;
         let content = body.content;
         if (action === 'create') content = generateVhost({ ...body, ssl: null, webroot });
-        auth.audit(req, 'nginx.' + (['create', 'write', 'toggle', 'remove'].includes(action) ? action : 'invalid'), { name: body.name });
-        const output = await change(body.name, action === 'create' ? true : body.enabled, action === 'create' ? 'write' : action, content, action === 'create');
+        auth.audit(req, 'nginx.' + (['create', 'write', 'toggle', 'remove'].includes(action) ? action : 'invalid'), {
+          name: body.name
+        });
+        const output = await change(
+          body.name,
+          action === 'create' ? true : body.enabled,
+          action === 'create' ? 'write' : action,
+          content,
+          action === 'create'
+        );
         return json(res, 200, { ok: true, output });
       }
       return json(res, 404, { error: 'Topilmadi' });
@@ -195,7 +247,18 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
       return json(res, 400, { error: error.message });
     }
   }
-  return { handle, list, change, read: (name, enabled = true) => { validate(name); return file('read', name + (enabled ? '' : '.disabled')); }, reload: () => locked(() => run(['-s', 'reload'])), test: () => locked(() => run(['-t'])), mode };
+  return {
+    handle,
+    list,
+    change,
+    read: (name, enabled = true) => {
+      validate(name);
+      return file('read', name + (enabled ? '' : '.disabled'));
+    },
+    reload: () => locked(() => run(['-s', 'reload'])),
+    test: () => locked(() => run(['-t'])),
+    mode
+  };
 }
 
 module.exports = { createNginx, generateVhost, parseConfig, validDomain };

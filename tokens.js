@@ -26,7 +26,11 @@ function save(items) {
     fs.renameSync(temp, file);
     fs.chmodSync(file, 0o600);
   } finally {
-    try { fs.unlinkSync(temp); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try {
+      fs.unlinkSync(temp);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
   }
 }
 
@@ -44,14 +48,20 @@ function create(userId, name, days, scope) {
   if (![30, 90, 365, null].includes(days)) throw Error('Token muddati noto‘g‘ri');
   if (!['read', 'role'].includes(scope)) throw Error('Token huquqi noto‘g‘ri');
   const items = load();
-  if (items.filter(item => item.userId === userId && active(item)).length >= 20) throw Error('Faol tokenlar soni 20 tadan oshmasligi kerak');
+  if (items.filter(item => item.userId === userId && active(item)).length >= 20)
+    throw Error('Faol tokenlar soni 20 tadan oshmasligi kerak');
   const token = 'ddp_' + crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
   const item = {
-    id: crypto.randomUUID(), userId, name, scope,
+    id: crypto.randomUUID(),
+    userId,
+    name,
+    scope,
     createdAt: new Date(now).toISOString(),
     expiresAt: days === null ? null : new Date(now + days * 86400000).toISOString(),
-    lastUsedAt: null, lastUsedIp: null, revokedAt: null,
+    lastUsedAt: null,
+    lastUsedIp: null,
+    revokedAt: null,
     hash: crypto.createHash('sha256').update(token).digest('hex')
   };
   items.push(item);
@@ -63,7 +73,12 @@ function verify(token, ip) {
   if (typeof token !== 'string' || !/^ddp_[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const digest = crypto.createHash('sha256').update(token).digest();
   const items = load();
-  const item = items.find(row => typeof row.hash === 'string' && /^[a-f0-9]{64}$/.test(row.hash) && crypto.timingSafeEqual(digest, Buffer.from(row.hash, 'hex')));
+  const item = items.find(
+    row =>
+      typeof row.hash === 'string' &&
+      /^[a-f0-9]{64}$/.test(row.hash) &&
+      crypto.timingSafeEqual(digest, Buffer.from(row.hash, 'hex'))
+  );
   if (!item || !active(item)) return null;
   const user = users.find(item.userId);
   if (!user || user.disabled) return null;
@@ -73,7 +88,15 @@ function verify(token, ip) {
     item.lastUsedIp = ip;
     save(items);
   }
-  return { id: user.id, username: user.username, role: user.role, sudoUntil: 0, tokenId: item.id, tokenName: item.name, readOnly: item.scope === 'read' };
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    sudoUntil: 0,
+    tokenId: item.id,
+    tokenName: item.name,
+    readOnly: item.scope === 'read'
+  };
 }
 
 function removeUser(userId) {
@@ -85,16 +108,18 @@ function removeUser(userId) {
 async function handle(req, res, url, json, auth) {
   if (!/^\/api\/tokens(?:\/|$)/.test(url.pathname)) return false;
   const session = auth.getSession(req);
-  if (!session || session.tokenId) return json(res, 403, { error: 'Ruxsat yo‘q' }), true;
+  if (!session || session.tokenId) return (json(res, 403, { error: 'Ruxsat yo‘q' }), true);
   try {
     if (url.pathname === '/api/tokens' && req.method === 'GET') {
       const all = session.role === 'admin' && url.searchParams.get('all') === '1';
-      const items = load().filter(item => all || item.userId === session.id).map(item => {
-        const result = publicItem(item);
-        if (all) result.username = users.find(item.userId)?.username || '';
-        return result;
-      });
-      return json(res, 200, { items }), true;
+      const items = load()
+        .filter(item => all || item.userId === session.id)
+        .map(item => {
+          const result = publicItem(item);
+          if (all) result.username = users.find(item.userId)?.username || '';
+          return result;
+        });
+      return (json(res, 200, { items }), true);
     }
     if (url.pathname === '/api/tokens' && req.method === 'POST') {
       if (!auth.requireSudo(req, res, json)) return true;
@@ -106,23 +131,23 @@ async function handle(req, res, url, json, auth) {
       const data = JSON.parse(body || '{}');
       const result = create(session.id, data.name, data.days, data.scope);
       auth.audit(req, 'token.create', { tokenId: result.item.id, tokenName: result.item.name });
-      return json(res, 201, result), true;
+      return (json(res, 201, result), true);
     }
     const match = url.pathname.match(/^\/api\/tokens\/([0-9a-f-]{36})$/);
     if (match && req.method === 'DELETE') {
       const items = load();
       const item = items.find(row => row.id === match[1] && (row.userId === session.id || session.role === 'admin'));
-      if (!item) return json(res, 404, { error: 'Token topilmadi' }), true;
+      if (!item) return (json(res, 404, { error: 'Token topilmadi' }), true);
       if (!item.revokedAt) {
         item.revokedAt = new Date().toISOString();
         save(items);
       }
       auth.audit(req, 'token.revoke', { tokenId: item.id, tokenName: item.name });
-      return json(res, 200, { ok: true }), true;
+      return (json(res, 200, { ok: true }), true);
     }
-    return json(res, 404, { error: 'Topilmadi' }), true;
+    return (json(res, 404, { error: 'Topilmadi' }), true);
   } catch (error) {
-    return json(res, 400, { error: error.message }), true;
+    return (json(res, 400, { error: error.message }), true);
   }
 }
 

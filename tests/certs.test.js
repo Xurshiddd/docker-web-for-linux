@@ -6,14 +6,20 @@ const fs = require('node:fs');
 const { createCerts } = require('../certs');
 
 const pem = fs.readFileSync(require('node:path').join(__dirname, 'fixtures/test-cert.pem'), 'utf8');
-function setup({ content = '', mode = 'host', hostScheduled = false, now = Date.parse('2040-01-01'), failRenew = false } = {}) {
+function setup({
+  content = '',
+  mode = 'host',
+  hostScheduled = false,
+  now = Date.parse('2040-01-01'),
+  failRenew = false
+} = {}) {
   const calls = [];
   const audits = [];
   const alerts = [];
   const changes = [];
   const nginx = {
     mode,
-    list: async () => content ? [{ name: 'site.conf', enabled: true }] : [],
+    list: async () => (content ? [{ name: 'site.conf', enabled: true }] : []),
     read: async () => content,
     change: async (...args) => changes.push(args),
     reload: async () => calls.push(['reload'])
@@ -30,7 +36,13 @@ function setup({ content = '', mode = 'host', hostScheduled = false, now = Date.
     if (options.onOutput) options.onOutput('Saved at /etc/letsencrypt/live/example.com/fullchain.pem');
     return { stdout: '', stderr: '' };
   };
-  const certs = createCerts({ nginx, hostExec, now: () => now, auth: { audit: (...args) => audits.push(args) }, alerts: { raise: (...args) => alerts.push(args) } });
+  const certs = createCerts({
+    nginx,
+    hostExec,
+    now: () => now,
+    auth: { audit: (...args) => audits.push(args) },
+    alerts: { raise: (...args) => alerts.push(args) }
+  });
   return { certs, calls, audits, alerts, changes };
 }
 
@@ -50,7 +62,29 @@ test('issue certbot argumentlari va vhost yangilanishi', async () => {
   const job = await certs.issue({ domains: ['example.com'], email: 'admin@example.com', vhost: 'site.conf' });
   await certs.drain();
   assert.equal(certs.jobs.get(job.id).status, 'success');
-  assert.deepEqual(calls.find(c => c[0] === 'docker'), ['docker', 'run', '--rm', '-v', '/etc/letsencrypt:/etc/letsencrypt', '-v', '/var/www/certbot:/var/www/certbot', 'certbot/certbot:v3.1.0', 'certonly', '--webroot', '-w', '/var/www/certbot', '-d', 'example.com', '--email', 'admin@example.com', '--agree-tos', '--non-interactive']);
+  assert.deepEqual(
+    calls.find(c => c[0] === 'docker'),
+    [
+      'docker',
+      'run',
+      '--rm',
+      '-v',
+      '/etc/letsencrypt:/etc/letsencrypt',
+      '-v',
+      '/var/www/certbot:/var/www/certbot',
+      'certbot/certbot:v3.1.0',
+      'certonly',
+      '--webroot',
+      '-w',
+      '/var/www/certbot',
+      '-d',
+      'example.com',
+      '--email',
+      'admin@example.com',
+      '--agree-tos',
+      '--non-interactive'
+    ]
+  );
   assert.match(changes[0][3], /ssl_certificate \/etc\/letsencrypt\/live\/example.com\/fullchain.pem/);
   await assert.rejects(certs.issue({ domains: ['bad;domain'], email: 'admin@example.com' }), /Domen/);
 });
@@ -69,10 +103,16 @@ test('dry-run vhostni o‘zgartirmaydi va delete aniq argumentlardan foydalanadi
 test('avtomatik yangilash faqat zarur bo‘lsa ishlaydi va xato ogohlantiriladi', async () => {
   const scheduled = setup({ hostScheduled: true });
   await scheduled.certs.autoCheck();
-  assert.equal(scheduled.calls.some(c => c.includes('renew')), false);
+  assert.equal(
+    scheduled.calls.some(c => c.includes('renew')),
+    false
+  );
   const fresh = setup({ now: Date.parse('2000-01-01') });
   await fresh.certs.autoCheck();
-  assert.equal(fresh.calls.some(c => c.includes('renew')), false);
+  assert.equal(
+    fresh.calls.some(c => c.includes('renew')),
+    false
+  );
   const due = setup({ failRenew: true });
   await due.certs.autoCheck();
   assert.ok(due.calls.some(c => c.includes('renew')));
@@ -99,7 +139,9 @@ test('API POST uchun sudo talab etiladi va holat qaytariladi', async () => {
   const auth = { requireSudo: () => sudo, audit: (...args) => audit.push(args) };
   const certs = createCerts({ nginx, hostExec, auth, env: { CERTBOT_EMAIL: 'admin@example.com' } });
   let response;
-  const json = (res, status, data) => { response = { status, data }; };
+  const json = (res, status, data) => {
+    response = { status, data };
+  };
   let req = Readable.from(['{"all":true}']);
   req.method = 'POST';
   await certs.handle(req, {}, new URL('http://localhost/api/certs/renew'), json);
@@ -108,5 +150,10 @@ test('API POST uchun sudo talab etiladi va holat qaytariladi', async () => {
   req = Readable.from([]);
   req.method = 'GET';
   await certs.handle(req, {}, new URL('http://localhost/api/certs'), json);
-  assert.deepEqual(response.data, { certificates: [], hostRenewal: false, autoRenew: true, email: 'admin@example.com' });
+  assert.deepEqual(response.data, {
+    certificates: [],
+    hostRenewal: false,
+    autoRenew: true,
+    email: 'admin@example.com'
+  });
 });

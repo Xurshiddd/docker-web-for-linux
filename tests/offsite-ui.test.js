@@ -8,18 +8,37 @@ const vm = require('node:vm');
 const source = fs.readFileSync('public/offsite.js', 'utf8');
 function fixture() {
   const requests = [];
-  const nodes = { 'backup-content': { innerHTML: '', addEventListener(type, handler) { this.handler = handler; } } };
+  const nodes = {
+    'backup-content': {
+      innerHTML: '',
+      addEventListener(type, handler) {
+        this.handler = handler;
+      }
+    }
+  };
   const context = {
     $: id => nodes[id],
-    esc: value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]),
+    esc: value =>
+      String(value ?? '').replace(
+        /[&<>"']/g,
+        char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]
+      ),
     api: async (url, options) => {
       requests.push({ url, options });
-      if (url === '/api/offsite/targets') return { targets: [{ id: 'one', name: '<manzil>', type: 's3', keepLast: 5 }] };
-      if (url === '/api/offsite/status') return { queue: [{ target: 'one', operation: 'test', status: 'error', error: '<xato>' }], history: [] };
+      if (url === '/api/offsite/targets')
+        return { targets: [{ id: 'one', name: '<manzil>', type: 's3', keepLast: 5 }] };
+      if (url === '/api/offsite/status')
+        return { queue: [{ target: 'one', operation: 'test', status: 'error', error: '<xato>' }], history: [] };
       return {};
     },
-    icon: () => '', fmtDate: () => 'sana', readableBytes: n => `${n} B`,
-    tab: 'backups', backupTab: 'offsite', notify() {}, setInterval() {}, clearInterval() {}
+    icon: () => '',
+    fmtDate: () => 'sana',
+    readableBytes: n => `${n} B`,
+    tab: 'backups',
+    backupTab: 'offsite',
+    notify() {},
+    setInterval() {},
+    clearInterval() {}
   };
   vm.createContext(context);
   vm.runInContext(source, context);
@@ -47,7 +66,9 @@ test('status displays escaped errors and starts connection test through API', as
 
 test('schedule toggle payload retains external targets', () => {
   const app = fs.readFileSync('public/app.js', 'utf8');
-  const line = app.split('\n').find(value => value.startsWith('function schedulePayload('));
-  const payload = vm.runInNewContext(`${line}\nschedulePayload({name:'a',frequency:'daily',offsite:{targets:['one']}})`);
+  const line = require('./helpers/extract').extract(app, ['schedulePayload']);
+  const payload = vm.runInNewContext(
+    `${line}\nschedulePayload({name:'a',frequency:'daily',offsite:{targets:['one']}})`
+  );
   assert.equal(payload.offsite.targets[0], 'one');
 });

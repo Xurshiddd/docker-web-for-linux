@@ -5,9 +5,29 @@ const path = require('path');
 const crypto = require('crypto');
 const { hostExec: defaultExec } = require('./hostexec');
 
-const macros = { '@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *', '@monthly': '0 0 1 * *', '@weekly': '0 0 * * 0', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@hourly': '0 * * * *' };
-const names = [null, null, null, { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }, { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }];
-const limits = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]];
+const macros = {
+  '@yearly': '0 0 1 1 *',
+  '@annually': '0 0 1 1 *',
+  '@monthly': '0 0 1 * *',
+  '@weekly': '0 0 * * 0',
+  '@daily': '0 0 * * *',
+  '@midnight': '0 0 * * *',
+  '@hourly': '0 * * * *'
+};
+const names = [
+  null,
+  null,
+  null,
+  { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 },
+  { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
+];
+const limits = [
+  [0, 59],
+  [0, 23],
+  [1, 31],
+  [1, 12],
+  [0, 7]
+];
 function parseSchedule(value) {
   if (typeof value !== 'string') throw Error('Jadval noto‘g‘ri');
   const original = value.trim().toLowerCase();
@@ -18,18 +38,24 @@ function parseSchedule(value) {
     const [min, max] = limits[index];
     const set = new Set();
     const number = s => {
-      const n = names[index] && names[index][s] !== undefined ? names[index][s] : (/^\d+$/.test(s) ? Number(s) : NaN);
+      const n = names[index] && names[index][s] !== undefined ? names[index][s] : /^\d+$/.test(s) ? Number(s) : NaN;
       if (!Number.isInteger(n) || n < min || n > max) throw Error('Jadval maydoni noto‘g‘ri');
       return n;
     };
     for (const part of field.split(',')) {
       const pieces = part.split('/');
-      if (pieces.length > 2 || !pieces[0] || (pieces.length === 2 && (!/^\d+$/.test(pieces[1]) || Number(pieces[1]) < 1 || Number(pieces[1]) > max - min + 1))) throw Error('Jadval qadami noto‘g‘ri');
+      if (
+        pieces.length > 2 ||
+        !pieces[0] ||
+        (pieces.length === 2 &&
+          (!/^\d+$/.test(pieces[1]) || Number(pieces[1]) < 1 || Number(pieces[1]) > max - min + 1))
+      )
+        throw Error('Jadval qadami noto‘g‘ri');
       const range = pieces[0].split('-');
       if (range.length > 2 || range.some(x => !x)) throw Error('Jadval oralig‘i noto‘g‘ri');
       const start = range[0] === '*' ? min : number(range[0]);
       const end = range[0] === '*' ? max : range.length === 2 ? number(range[1]) : start;
-      if (range[0] === '*' && range.length > 1 || start > end) throw Error('Jadval oralig‘i noto‘g‘ri');
+      if ((range[0] === '*' && range.length > 1) || start > end) throw Error('Jadval oralig‘i noto‘g‘ri');
       for (let n = start; n <= end; n += Number(pieces[1] || 1)) set.add(index === 4 && n === 7 ? 0 : n);
     }
     return set;
@@ -68,8 +94,10 @@ function describeSchedule(value) {
   if (m === '*' && h === '*' && d === '*' && mo === '*' && w === '*') return 'Har daqiqada';
   if (/^\*\/\d+$/.test(m) && h === '*' && d === '*' && mo === '*' && w === '*') return `Har ${m.slice(2)} daqiqada`;
   if (/^\d+$/.test(m) && h === '*' && d === '*' && mo === '*' && w === '*') return `Har soatning ${m}-daqiqasida`;
-  if (/^\d+$/.test(m) && /^\*\/\d+$/.test(h) && d === '*' && mo === '*' && w === '*') return `Har ${h.slice(2)} soatda (${m}-daqiqada)`;
-  if (/^\d+$/.test(m) && /^\d+$/.test(h) && /^\d+$/.test(d) && mo === '*' && w === '*') return `Har oyning ${d}-kuni ${h.padStart(2, '0')}:${m.padStart(2, '0')} da`;
+  if (/^\d+$/.test(m) && /^\*\/\d+$/.test(h) && d === '*' && mo === '*' && w === '*')
+    return `Har ${h.slice(2)} soatda (${m}-daqiqada)`;
+  if (/^\d+$/.test(m) && /^\d+$/.test(h) && /^\d+$/.test(d) && mo === '*' && w === '*')
+    return `Har oyning ${d}-kuni ${h.padStart(2, '0')}:${m.padStart(2, '0')} da`;
   if (/^\d+$/.test(m) && /^\d+$/.test(h) && d === '*' && mo === '*') {
     const time = `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
     if (w === '*') return `Har kuni ${time} da`;
@@ -82,7 +110,10 @@ function describeSchedule(value) {
 function parseLine(line, source, user, index) {
   let text = line.trim();
   let enabled = true;
-  if (text.startsWith('#')) { enabled = false; text = text.slice(1).trim(); }
+  if (text.startsWith('#')) {
+    enabled = false;
+    text = text.slice(1).trim();
+  }
   if (!text || /^[A-Za-z_][A-Za-z0-9_]*\s*=/.test(text)) return null;
   const system = source === '/etc/crontab' || source.startsWith('/etc/cron.d/');
   // System files are read-only here; commented lines there are documentation, not jobs.
@@ -98,8 +129,21 @@ function parseLine(line, source, user, index) {
   }
   try {
     const parsed = parseSchedule(match[1]);
-    return { source, user, schedule: match[1], command, comment: '', enabled, index, line, description: describeSchedule(match[1]), next: nextRuns(parsed) };
-  } catch { return null; }
+    return {
+      source,
+      user,
+      schedule: match[1],
+      command,
+      comment: '',
+      enabled,
+      index,
+      line,
+      description: describeSchedule(match[1]),
+      next: nextRuns(parsed)
+    };
+  } catch {
+    return null;
+  }
 }
 const scanScript = String.raw`
 import os, json, pwd
@@ -133,33 +177,53 @@ function createCron({ dir, hostExec = defaultExec }) {
   async function scan() {
     const data = JSON.parse((await hostExec(['python3', '-c', scanScript])).stdout);
     let status = 'noma’lum';
-    try { status = (await hostExec(['systemctl', 'is-active', 'cron'])).stdout.trim(); } catch {
-      try { status = (await hostExec(['systemctl', 'is-active', 'crond'])).stdout.trim(); } catch { status = 'ishlamayapti'; }
+    try {
+      status = (await hostExec(['systemctl', 'is-active', 'cron'])).stdout.trim();
+    } catch {
+      try {
+        status = (await hostExec(['systemctl', 'is-active', 'crond'])).stdout.trim();
+      } catch {
+        status = 'ishlamayapti';
+      }
     }
     const jobs = data.files.flatMap(file => {
       const lines = file.text.split('\n');
-      return lines.map((line, i) => {
-        const job = parseLine(line, file.source, file.user, i);
-        if (job && i > 0 && /^\s*#/.test(lines[i - 1]) && !parseLine(lines[i - 1], file.source, file.user, i - 1)) job.comment = lines[i - 1].replace(/^\s*#\s?/, '');
-        return job;
-      }).filter(Boolean);
+      return lines
+        .map((line, i) => {
+          const job = parseLine(line, file.source, file.user, i);
+          if (job && i > 0 && /^\s*#/.test(lines[i - 1]) && !parseLine(lines[i - 1], file.source, file.user, i - 1))
+            job.comment = lines[i - 1].replace(/^\s*#\s?/, '');
+          return job;
+        })
+        .filter(Boolean);
     });
     return { jobs, scripts: data.scripts, users: data.users, status };
   }
   async function readUser(user) {
-    try { return (await hostExec(['crontab', '-u', user, '-l'])).stdout; } catch (e) {
+    try {
+      return (await hostExec(['crontab', '-u', user, '-l'])).stdout;
+    } catch (e) {
       if (/no crontab for/i.test(e.message)) return '';
       throw e;
     }
   }
   async function change(body) {
-    if (!body || typeof body.user !== 'string' || !/^[a-z_][a-z0-9_.-]{0,31}\$?$/i.test(body.user)) throw Error('Foydalanuvchi noto‘g‘ri');
+    if (!body || typeof body.user !== 'string' || !/^[a-z_][a-z0-9_.-]{0,31}\$?$/i.test(body.user))
+      throw Error('Foydalanuvchi noto‘g‘ri');
     const inventory = await scan();
     if (!inventory.users.includes(body.user)) throw Error('Foydalanuvchi topilmadi');
     if (!['add', 'edit', 'delete', 'toggle', 'run'].includes(body.action)) throw Error('Amal noto‘g‘ri');
     const old = await readUser(body.user);
     const lines = old.split('\n');
-    if (body.action !== 'add' && (!Number.isInteger(body.index) || body.index < 0 || body.index >= lines.length || lines[body.index] !== body.line || !parseLine(lines[body.index], 'user', body.user, body.index))) throw Error('Crontab o‘zgargan, ro‘yxatni yangilang');
+    if (
+      body.action !== 'add' &&
+      (!Number.isInteger(body.index) ||
+        body.index < 0 ||
+        body.index >= lines.length ||
+        lines[body.index] !== body.line ||
+        !parseLine(lines[body.index], 'user', body.user, body.index))
+    )
+      throw Error('Crontab o‘zgargan, ro‘yxatni yangilang');
     if (body.action === 'run') {
       const job = parseLine(lines[body.index], 'user', body.user, body.index);
       const runner = String.raw`import json, subprocess, sys
@@ -169,39 +233,76 @@ try:
  print(json.dumps({'output': (r.stdout + r.stderr).decode('utf-8', 'replace'), 'code': r.returncode}))
 except subprocess.TimeoutExpired as e:
  print(json.dumps({'output': ((e.stdout or b'') + (e.stderr or b'')).decode('utf-8', 'replace') + '\nVaqt tugadi', 'code': 124}))`;
-      const result = await hostExec(['python3', '-c', runner], { input: JSON.stringify({ user: body.user, command: job.command }), timeout: 30000, maxBuffer: 1024 * 1024 });
+      const result = await hostExec(['python3', '-c', runner], {
+        input: JSON.stringify({ user: body.user, command: job.command }),
+        timeout: 30000,
+        maxBuffer: 1024 * 1024
+      });
       return JSON.parse(result.stdout);
     }
     if (body.action === 'add' || body.action === 'edit') {
       parseSchedule(body.schedule);
-      if (typeof body.command !== 'string' || !body.command.trim() || body.command.length > 4096 || /[\r\n\0]/.test(body.command)) throw Error('Buyruq noto‘g‘ri');
+      if (
+        typeof body.command !== 'string' ||
+        !body.command.trim() ||
+        body.command.length > 4096 ||
+        /[\r\n\0]/.test(body.command)
+      )
+        throw Error('Buyruq noto‘g‘ri');
       const line = `${body.enabled === false ? '# ' : ''}${body.schedule.trim()} ${body.command.trim()}`;
       if (body.action === 'add') {
         if (lines[lines.length - 1] === '') lines.pop();
         lines.push(line, '');
       } else lines[body.index] = line;
     } else if (body.action === 'delete') lines.splice(body.index, 1);
-    else lines[body.index] = /^\s*#/.test(lines[body.index]) ? lines[body.index].replace(/^(\s*)#\s?/, '$1') : '# ' + lines[body.index];
+    else
+      lines[body.index] = /^\s*#/.test(lines[body.index])
+        ? lines[body.index].replace(/^(\s*)#\s?/, '$1')
+        : '# ' + lines[body.index];
     const backupDir = path.join(dir, 'cron-backups');
     await fs.mkdir(backupDir, { recursive: true, mode: 0o700 });
-    await fs.writeFile(path.join(backupDir, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}.json`), JSON.stringify({ user: body.user, time: new Date().toISOString(), crontab: old }), { mode: 0o600, flag: 'wx' });
+    await fs.writeFile(
+      path.join(backupDir, `${Date.now()}-${crypto.randomBytes(8).toString('hex')}.json`),
+      JSON.stringify({ user: body.user, time: new Date().toISOString(), crontab: old }),
+      { mode: 0o600, flag: 'wx' }
+    );
     await hostExec(['crontab', '-u', body.user, '-'], { input: lines.join('\n') });
     return { ok: true };
   }
   async function handle(req, res, url, json, auth) {
     if (url.pathname !== '/api/cron') return false;
-    if (req.method === 'GET') { auth.audit(req, 'cron.list'); json(res, 200, await scan()); return true; }
+    if (req.method === 'GET') {
+      auth.audit(req, 'cron.list');
+      json(res, 200, await scan());
+      return true;
+    }
     if (req.method !== 'POST') return false;
     if (!auth.requireSudo(req, res, json)) return true;
     try {
       let raw = '';
-      for await (const chunk of req) { raw += chunk; if (raw.length > 16384) throw Error('So‘rov juda katta'); }
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 16384) throw Error('So‘rov juda katta');
+      }
       const body = JSON.parse(raw);
-      auth.audit(req, 'cron.' + (['add', 'edit', 'delete', 'toggle', 'run'].includes(body.action) ? body.action : 'invalid'), { user: body.user, schedule: typeof body.schedule === 'string' ? body.schedule.slice(0, 100) : undefined, command: typeof (body.command ?? body.line) === 'string' ? String(body.command ?? body.line).slice(0, 300) : undefined });
+      auth.audit(
+        req,
+        'cron.' + (['add', 'edit', 'delete', 'toggle', 'run'].includes(body.action) ? body.action : 'invalid'),
+        {
+          user: body.user,
+          schedule: typeof body.schedule === 'string' ? body.schedule.slice(0, 100) : undefined,
+          command:
+            typeof (body.command ?? body.line) === 'string'
+              ? String(body.command ?? body.line).slice(0, 300)
+              : undefined
+        }
+      );
       const task = queue.then(() => change(body));
       queue = task.catch(() => {});
       json(res, 200, await task);
-    } catch (e) { json(res, 400, { error: e.message }); }
+    } catch (e) {
+      json(res, 400, { error: e.message });
+    }
     return true;
   }
   return { scan, change, handle };

@@ -28,13 +28,18 @@ async function certPost(path, body) {
 }
 
 function certIssue() {
-  nginxDialog('Sertifikat olish', `<div class="settings-form"><label>Domenlar (vergul yoki yangi qator bilan)<textarea id="cert-domains" class="modal-input" rows="3" placeholder="example.com, www.example.com"></textarea></label><label>Email<input id="cert-email" class="modal-input" type="email" value="${esc(nginxPage.dataset.certEmail || '')}"></label><label>Vhostga ulash (ixtiyoriy)<select id="cert-vhost"><option value="">Tanlanmagan</option>${nginxFiles.map(file => `<option value="${esc(file.name)}">${esc(file.name)}${file.enabled ? '' : ' (o‘chiq)'}</option>`).join('')}</select></label><label><input id="cert-dry" type="checkbox"> Avval sinov (dry run)</label><p class="modal-help">DNS serverga yo‘naltirilgan va 80-port ochiq bo‘lishi kerak. Vhostga ulash uning konfiguratsiyasini qayta yaratadi.</p><p id="cert-error" class="error" hidden></p><button id="cert-start" class="primary" type="button">Boshlash</button><pre id="cert-log" class="logs" aria-live="polite" hidden></pre><div id="cert-result"></div></div>`);
+  nginxDialog(
+    'Sertifikat olish',
+    `<div class="settings-form"><label>Domenlar (vergul yoki yangi qator bilan)<textarea id="cert-domains" class="modal-input" rows="3" placeholder="example.com, www.example.com"></textarea></label><label>Email<input id="cert-email" class="modal-input" type="email" value="${esc(nginxPage.dataset.certEmail || '')}"></label><label>Vhostga ulash (ixtiyoriy)<select id="cert-vhost"><option value="">Tanlanmagan</option>${nginxFiles.map(file => `<option value="${esc(file.name)}">${esc(file.name)}${file.enabled ? '' : ' (o‘chiq)'}</option>`).join('')}</select></label><label><input id="cert-dry" type="checkbox"> Avval sinov (dry run)</label><p class="modal-help">DNS serverga yo‘naltirilgan va 80-port ochiq bo‘lishi kerak. Vhostga ulash uning konfiguratsiyasini qayta yaratadi.</p><p id="cert-error" class="error" hidden></p><button id="cert-start" class="primary" type="button">Boshlash</button><pre id="cert-log" class="logs" aria-live="polite" hidden></pre><div id="cert-result"></div></div>`
+  );
   $('cert-start').onclick = async () => {
     const button = $('cert-start');
     const log = $('cert-log');
     const resultBox = $('cert-result');
     const errorBox = $('cert-error');
-    const domains = $('cert-domains').value.split(/[\s,]+/).filter(Boolean);
+    const domains = $('cert-domains')
+      .value.split(/[\s,]+/)
+      .filter(Boolean);
     const dryRun = $('cert-dry').checked;
     const vhost = $('cert-vhost').value;
     button.disabled = true;
@@ -62,7 +67,20 @@ function certIssue() {
         monitorButton.onclick = async () => {
           monitorButton.disabled = true;
           try {
-            await api('/api/monitors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ('SSL ' + domains[0]).slice(0, 100), url: 'https://' + domains[0], method: 'GET', interval: 300, timeout: 10, expectStatus: '200-399', keyword: '', enabled: true }) });
+            await api('/api/monitors', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                name: ('SSL ' + domains[0]).slice(0, 100),
+                url: 'https://' + domains[0],
+                method: 'GET',
+                interval: 300,
+                timeout: 10,
+                expectStatus: '200-399',
+                keyword: '',
+                enabled: true
+              })
+            });
             monitorButton.textContent = 'SSL monitor qo‘shildi';
           } catch (error) {
             monitorButton.disabled = false;
@@ -89,13 +107,18 @@ async function certAction(action, button) {
   if (!all && !cert) return;
   const deleting = action === 'cert-delete';
   if (deleting && cert.vhosts.length) return;
-  const message = all ? 'Barcha sertifikatlar yangilansinmi?' : `${cert.name}: ${deleting ? 'o‘chirilsinmi' : 'yangilansinmi'}?`;
-  if (!await confirmDialog(message, { danger: deleting })) return;
+  const message = all
+    ? 'Barcha sertifikatlar yangilansinmi?'
+    : `${cert.name}: ${deleting ? 'o‘chirilsinmi' : 'yangilansinmi'}?`;
+  if (!(await confirmDialog(message, { danger: deleting }))) return;
   button.disabled = true;
   try {
     const result = await certPost(deleting ? 'delete' : 'renew', all ? { all: true } : { name: cert.name });
     await loadNginx();
-    nginxDialog(deleting ? 'Sertifikat o‘chirildi' : 'Yangilash natijasi', `<pre class="logs">${esc(result.output || 'Amal bajarildi')}</pre>`);
+    nginxDialog(
+      deleting ? 'Sertifikat o‘chirildi' : 'Yangilash natijasi',
+      `<pre class="logs">${esc(result.output || 'Amal bajarildi')}</pre>`
+    );
   } catch (error) {
     button.disabled = false;
     throw error;

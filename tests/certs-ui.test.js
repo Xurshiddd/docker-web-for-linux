@@ -9,7 +9,8 @@ function context() {
   const page = { innerHTML: '', dataset: {} };
   const ctx = {
     nginxPage: page,
-    esc: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    esc: value =>
+      String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     Date,
     Number
   };
@@ -20,10 +21,22 @@ function context() {
 
 test('sertifikat jadvali muddat, bog‘lanish va matnni xavfsiz ko‘rsatadi', () => {
   const ctx = context();
-  ctx.renderCerts({ autoRenew: false, hostRenewal: true, email: 'a@example.com', certificates: [
-    { name: '<test>', domains: ['example.com'], notAfter: '2000-01-01', daysLeft: -1, issuer: '<issuer>', vhosts: [{ name: 'a.conf', enabled: true }] },
-    { name: 'soon', domains: [], notAfter: '2999-01-01', daysLeft: 10, issuer: '', vhosts: [] }
-  ] });
+  ctx.renderCerts({
+    autoRenew: false,
+    hostRenewal: true,
+    email: 'a@example.com',
+    certificates: [
+      {
+        name: '<test>',
+        domains: ['example.com'],
+        notAfter: '2000-01-01',
+        daysLeft: -1,
+        issuer: '<issuer>',
+        vhosts: [{ name: 'a.conf', enabled: true }]
+      },
+      { name: 'soon', domains: [], notAfter: '2999-01-01', daysLeft: 10, issuer: '', vhosts: [] }
+    ]
+  });
   assert.match(ctx.nginxPage.innerHTML, /Muddati o‘tgan/);
   assert.match(ctx.nginxPage.innerHTML, /alert-pill warning/);
   assert.match(ctx.nginxPage.innerHTML, /disabled title=/);

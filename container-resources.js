@@ -3,8 +3,12 @@
 function inspectResources(container) {
   const config = container.HostConfig || {};
   const restart = config.RestartPolicy || {};
-  const cpu = config.NanoCpus > 0 ? config.NanoCpus / 1e9 :
-    config.CpuQuota > 0 && config.CpuPeriod > 0 ? config.CpuQuota / config.CpuPeriod : 0;
+  const cpu =
+    config.NanoCpus > 0
+      ? config.NanoCpus / 1e9
+      : config.CpuQuota > 0 && config.CpuPeriod > 0
+        ? config.CpuQuota / config.CpuPeriod
+        : 0;
   return {
     cpus: cpu,
     memory: config.Memory || 0,
@@ -25,7 +29,13 @@ function updateArgs(id, body, current) {
   }
   const args = ['update'];
   if ('cpus' in body) {
-    if (typeof body.cpus !== 'number' || !Number.isFinite(body.cpus) || body.cpus < 0 || body.cpus > 100000 || !Number.isSafeInteger(body.cpus * 1e9)) {
+    if (
+      typeof body.cpus !== 'number' ||
+      !Number.isFinite(body.cpus) ||
+      body.cpus < 0 ||
+      body.cpus > 100000 ||
+      !Number.isSafeInteger(body.cpus * 1e9)
+    ) {
       throw Error('CPU chegarasi noto‘g‘ri');
     }
     args.push('--cpus', String(body.cpus));
@@ -46,9 +56,16 @@ function updateArgs(id, body, current) {
   }
   if ('retries' in body && !('restart' in body)) throw Error('Qayta urinish siyosatini tanlang');
   if ('restart' in body) {
-    if (!['no', 'always', 'unless-stopped', 'on-failure'].includes(body.restart)) throw Error('Qayta ishga tushirish siyosati noto‘g‘ri');
+    if (!['no', 'always', 'unless-stopped', 'on-failure'].includes(body.restart))
+      throw Error('Qayta ishga tushirish siyosati noto‘g‘ri');
     const retries = body.retries ?? 0;
-    if (!Number.isSafeInteger(retries) || retries < 0 || retries > 100000 || (body.restart !== 'on-failure' && retries !== 0)) throw Error('Qayta urinishlar soni noto‘g‘ri');
+    if (
+      !Number.isSafeInteger(retries) ||
+      retries < 0 ||
+      retries > 100000 ||
+      (body.restart !== 'on-failure' && retries !== 0)
+    )
+      throw Error('Qayta urinishlar soni noto‘g‘ri');
     args.push('--restart', body.restart === 'on-failure' && retries ? `on-failure:${retries}` : body.restart);
   }
   args.push(id);

@@ -10,18 +10,21 @@ const fields = {
 const secrets = ['accessKey', 'secret', 'password', 'privateKey'];
 
 function text(value, max, required = true) {
-  if (typeof value !== 'string' || value.length > max ||
-      /[\x00-\x1f\x7f]/.test(value) || (required && !value.trim())) {
+  if (typeof value !== 'string' || value.length > max || /[\x00-\x1f\x7f]/.test(value) || (required && !value.trim())) {
     throw Error('Manzil ma’lumotlari noto‘g‘ri');
   }
   return value.trim();
 }
 
 function validateDestination(input, previous = null) {
-  if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      !Object.hasOwn(fields, input.type) ||
-      Object.keys(input).some(key => !common.includes(key) && !fields[input.type].includes(key)) ||
-      (previous && previous.type !== input.type)) {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    !Object.hasOwn(fields, input.type) ||
+    Object.keys(input).some(key => !common.includes(key) && !fields[input.type].includes(key)) ||
+    (previous && previous.type !== input.type)
+  ) {
     throw Error('Manzil ma’lumotlari noto‘g‘ri');
   }
   const result = {
@@ -44,18 +47,39 @@ function validateDestination(input, previous = null) {
       if (typeof value !== 'string' || value.length > 32768 || /[\x00\r]/.test(value)) throw Error('Kalit noto‘g‘ri');
       result[key] = value;
     } else {
-      result[key] = text(value ?? '', 2048, !['endpoint', 'region', 'prefix', 'password', 'secret', 'accessKey'].includes(key));
+      result[key] = text(
+        value ?? '',
+        2048,
+        !['endpoint', 'region', 'prefix', 'password', 'secret', 'accessKey'].includes(key)
+      );
     }
   }
   if (result.type === 's3') {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}$/.test(result.bucket) || !result.accessKey || !result.secret) throw Error('S3 sozlamalari noto‘g‘ri');
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,254}$/.test(result.bucket) || !result.accessKey || !result.secret)
+      throw Error('S3 sozlamalari noto‘g‘ri');
     if (result.endpoint) {
       let endpoint;
-      try { endpoint = new URL(result.endpoint); } catch { throw Error('Endpoint noto‘g‘ri'); }
-      if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw Error('Endpoint noto‘g‘ri');
+      try {
+        endpoint = new URL(result.endpoint);
+      } catch {
+        throw Error('Endpoint noto‘g‘ri');
+      }
+      if (
+        !['http:', 'https:'].includes(endpoint.protocol) ||
+        endpoint.username ||
+        endpoint.password ||
+        endpoint.search ||
+        endpoint.hash
+      )
+        throw Error('Endpoint noto‘g‘ri');
     }
   } else {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$/.test(result.host) || !/^[a-zA-Z0-9_.-]{1,128}$/.test(result.user) || (!result.password && !result.privateKey)) throw Error('SFTP sozlamalari noto‘g‘ri');
+    if (
+      !/^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$/.test(result.host) ||
+      !/^[a-zA-Z0-9_.-]{1,128}$/.test(result.user) ||
+      (!result.password && !result.privateKey)
+    )
+      throw Error('SFTP sozlamalari noto‘g‘ri');
   }
   return result;
 }
@@ -77,7 +101,8 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const IMAGE = 'rclone/rclone:1.69.1';
 const OBSCURE_KEY = Buffer.from('9c935b48730a554d6bfd7c63c886a92bd390198eb8128afbf4de162b8b95f638', 'hex');
-const filePattern = /^(?:volume--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.tar\.gz|database--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.(?:sql|archive)\.gz|project--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.tar)$/;
+const filePattern =
+  /^(?:volume--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.tar\.gz|database--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.(?:sql|archive)\.gz|project--[a-zA-Z0-9_.-]+--\d{8}-\d{6}\.tar)$/;
 const idPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 function obscure(password, iv = crypto.randomBytes(16)) {
@@ -91,13 +116,24 @@ function validName(name) {
 
 function rcloneArgs(target, op, options = {}) {
   const t = validateDestination(Object.fromEntries(Object.entries(target).filter(([key]) => key !== 'id')));
-  const config = t.type === 's3' ? {
-    TYPE: 's3', PROVIDER: 'Other', ACCESS_KEY_ID: t.accessKey,
-    SECRET_ACCESS_KEY: t.secret, ENDPOINT: t.endpoint, REGION: t.region
-  } : {
-    TYPE: 'sftp', HOST: t.host, PORT: String(t.port), USER: t.user,
-    PASS: t.password ? obscure(t.password) : '', KEY_PEM: t.privateKey
-  };
+  const config =
+    t.type === 's3'
+      ? {
+          TYPE: 's3',
+          PROVIDER: 'Other',
+          ACCESS_KEY_ID: t.accessKey,
+          SECRET_ACCESS_KEY: t.secret,
+          ENDPOINT: t.endpoint,
+          REGION: t.region
+        }
+      : {
+          TYPE: 'sftp',
+          HOST: t.host,
+          PORT: String(t.port),
+          USER: t.user,
+          PASS: t.password ? obscure(t.password) : '',
+          KEY_PEM: t.privateKey
+        };
   const env = {};
   const args = ['run', '--rm'];
   for (const [key, value] of Object.entries(config)) {
@@ -106,12 +142,19 @@ function rcloneArgs(target, op, options = {}) {
     env[name] = value;
     args.push('-e', name);
   }
-  const remote = t.type === 's3' ? `offsite:${t.bucket}/${t.prefix.replace(/^\/+|\/+$/g, '')}` : `offsite:${t.path.replace(/\/+$/g, '')}`;
+  const remote =
+    t.type === 's3'
+      ? `offsite:${t.bucket}/${t.prefix.replace(/^\/+|\/+$/g, '')}`
+      : `offsite:${t.path.replace(/\/+$/g, '')}`;
   const remoteFile = name => remote.replace(/\/$/, '') + '/' + name;
   if (['upload', 'download', 'delete'].includes(op) && !validName(options.name)) throw Error('Fayl nomi noto‘g‘ri');
   if (['upload', 'download', 'test-write', 'test-read'].includes(op)) {
-    if (typeof options.dir !== 'string' || !path.isAbsolute(options.dir) || options.dir.includes(',')) throw Error('Katalog noto‘g‘ri');
-    args.push('--mount', `type=bind,src=${options.dir},dst=/data${op === 'upload' || op === 'test-write' ? ',readonly' : ''}`);
+    if (typeof options.dir !== 'string' || !path.isAbsolute(options.dir) || options.dir.includes(','))
+      throw Error('Katalog noto‘g‘ri');
+    args.push(
+      '--mount',
+      `type=bind,src=${options.dir},dst=/data${op === 'upload' || op === 'test-write' ? ',readonly' : ''}`
+    );
   }
   args.push(IMAGE);
   if (op === 'list') args.push('lsjson', remote, '--files-only');
@@ -129,15 +172,28 @@ function rcloneArgs(target, op, options = {}) {
 
 // Last meaningful rclone error line, with any secret values removed.
 function rcloneError(stderr, env = {}) {
-  let line = String(stderr || '').split('\n').map(x => x.trim()).filter(Boolean).filter(x => /ERROR|Failed|error/i.test(x)).pop() || '';
+  let line =
+    String(stderr || '')
+      .split('\n')
+      .map(x => x.trim())
+      .filter(Boolean)
+      .filter(x => /ERROR|Failed|error/i.test(x))
+      .pop() || '';
   for (const [key, value] of Object.entries(env)) {
-    if (/(_PASS|_KEY_PEM|_SECRET_ACCESS_KEY|_ACCESS_KEY_ID)$/.test(key) && value && value.length >= 4) line = line.split(value).join('[yashirin]');
+    if (/(_PASS|_KEY_PEM|_SECRET_ACCESS_KEY|_ACCESS_KEY_ID)$/.test(key) && value && value.length >= 4)
+      line = line.split(value).join('[yashirin]');
   }
   line = line.replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d\s+/, '').slice(0, 300);
   return line ? 'Tashqi saqlash xatosi: ' + line : 'Tashqi saqlash buyrug‘i bajarilmadi';
 }
 
-function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR || path.join(dir, 'backups')), auth, alerts, execFileFn = execFile }) {
+function createOffsite({
+  dir,
+  backupDir = path.resolve(process.env.BACKUP_DIR || path.join(dir, 'backups')),
+  auth,
+  alerts,
+  execFileFn = execFile
+}) {
   const root = path.join(dir, 'offsite');
   const targetsFile = path.join(root, 'targets.json');
   const queueFile = path.join(root, 'queue.json');
@@ -145,7 +201,9 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
   function read(file, fallback) {
-    try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
       if (e.code === 'ENOENT') return fallback;
       throw e;
     }
@@ -156,7 +214,9 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
       fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600, flag: 'wx' });
       fs.renameSync(tmp, file);
     } finally {
-      try { fs.unlinkSync(tmp); } catch {}
+      try {
+        fs.unlinkSync(tmp);
+      } catch {}
     }
   }
   let targets = read(targetsFile, []);
@@ -174,7 +234,13 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
   }
   function lastHistory() {
     try {
-      return fs.readFileSync(historyFile, 'utf8').split('\n').filter(Boolean).slice(-50).reverse().map(line => JSON.parse(line));
+      return fs
+        .readFileSync(historyFile, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .slice(-50)
+        .reverse()
+        .map(line => JSON.parse(line));
     } catch (e) {
       if (e.code === 'ENOENT') return [];
       throw e;
@@ -184,9 +250,23 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
     job.status = 'error';
     job.error = message;
     job.finished = new Date().toISOString();
-    if (job.operation === 'upload') history({ time: job.finished, target: job.target, file: job.file, size: job.size || 0, duration: job.started ? Date.now() - Date.parse(job.started) : 0, ok: false, error: message });
+    if (job.operation === 'upload')
+      history({
+        time: job.finished,
+        target: job.target,
+        file: job.file,
+        size: job.size || 0,
+        duration: job.started ? Date.now() - Date.parse(job.started) : 0,
+        ok: false,
+        error: message
+      });
     audit(null, 'failed', { id: job.id, target: job.target, operation: job.operation, error: message });
-    alerts?.raise('critical', 'Tashqi backup xatosi', `Manzil: ${job.target}; fayl: ${job.file || '—'}; ${message}`, 'offsite_failed');
+    alerts?.raise(
+      'critical',
+      'Tashqi backup xatosi',
+      `Manzil: ${job.target}; fayl: ${job.file || '—'}; ${message}`,
+      'offsite_failed'
+    );
   }
   for (const job of queue) {
     if (job.status === 'running') failed(job, 'Xizmat qayta ishga tushdi');
@@ -201,10 +281,15 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
     const { args, env } = rcloneArgs(target, op, options);
     audit(null, 'command', { target: target.id, operation: op });
     return new Promise((resolve, reject) => {
-      execFileFn('docker', args, { env: { ...process.env, ...env }, timeout: 3600000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
-        if (err) return reject(Object.assign(Error(rcloneError(stderr, env)), { rclone: true }));
-        resolve(stdout || '');
-      });
+      execFileFn(
+        'docker',
+        args,
+        { env: { ...process.env, ...env }, timeout: 3600000, maxBuffer: 10 * 1024 * 1024 },
+        (err, stdout, stderr) => {
+          if (err) return reject(Object.assign(Error(rcloneError(stderr, env)), { rclone: true }));
+          resolve(stdout || '');
+        }
+      );
     });
   }
   async function localStat(name) {
@@ -216,7 +301,9 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
   async function list(target) {
     const value = JSON.parse(await run(target, 'list'));
     if (!Array.isArray(value)) throw Error('Tashqi fayllar javobi noto‘g‘ri');
-    return value.filter(item => item && validName(item.Name) && !item.IsDir).map(item => ({ name: item.Name, size: item.Size, modified: item.ModTime }));
+    return value
+      .filter(item => item && validName(item.Name) && !item.IsDir)
+      .map(item => ({ name: item.Name, size: item.Size, modified: item.ModTime }));
   }
   async function upload(target, file) {
     await localStat(file);
@@ -241,7 +328,9 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
   async function prune(target, keepLast) {
     if (!Number.isInteger(keepLast) || keepLast < 1 || keepLast > 100) throw Error('Saqlash soni noto‘g‘ri');
     const files = await list(target);
-    files.sort((a, b) => String(b.modified || '').localeCompare(String(a.modified || '')) || b.name.localeCompare(a.name));
+    files.sort(
+      (a, b) => String(b.modified || '').localeCompare(String(a.modified || '')) || b.name.localeCompare(a.name)
+    );
     for (const file of files.slice(keepLast)) await run(target, 'delete', { name: file.name });
     return files.slice(keepLast).map(file => file.name);
   }
@@ -259,7 +348,9 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
       await run(target, 'test-read', { dir: tmp, name });
       if (!(await fs.promises.readFile(path.join(tmp, name))).equals(content)) throw Error('Sinov fayli mos emas');
     } finally {
-      try { if (wrote) await run(target, 'test-delete', { name }); } finally {
+      try {
+        if (wrote) await run(target, 'test-delete', { name });
+      } finally {
         await fs.promises.rm(tmp, { recursive: true, force: true });
       }
     }
@@ -285,27 +376,61 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
           else throw Error('Navbat amali noto‘g‘ri');
           job.status = 'done';
           job.finished = new Date().toISOString();
-          if (job.operation === 'upload') history({ time: job.finished, target: job.target, file: job.file, size: job.size, duration: Date.now() - Date.parse(job.started), ok: true });
+          if (job.operation === 'upload')
+            history({
+              time: job.finished,
+              target: job.target,
+              file: job.file,
+              size: job.size,
+              duration: Date.now() - Date.parse(job.started),
+              ok: true
+            });
           audit(null, 'done', { id: job.id, target: job.target, operation: job.operation });
         } catch (e) {
-          failed(job, e.code === 'ENOENT' ? 'Fayl topilmadi' : e.code === 'EEXIST' ? 'Fayl allaqachon mavjud' : e.rclone || /^(Manzil|Fayl|Sinov|Tashqi)/.test(e.message) ? e.message : 'Tashqi backup amali bajarilmadi');
+          failed(
+            job,
+            e.code === 'ENOENT'
+              ? 'Fayl topilmadi'
+              : e.code === 'EEXIST'
+                ? 'Fayl allaqachon mavjud'
+                : e.rclone || /^(Manzil|Fayl|Sinov|Tashqi)/.test(e.message)
+                  ? e.message
+                  : 'Tashqi backup amali bajarilmadi'
+          );
         }
         saveQueue();
       }
-    })().finally(() => { worker = null; if (queue.some(j => j.status === 'waiting')) start(); });
+    })().finally(() => {
+      worker = null;
+      if (queue.some(j => j.status === 'waiting')) start();
+    });
     return worker;
   }
   function enqueue(operation, target, file, options = {}) {
     getTarget(target);
-    if (!['upload', 'download', 'test'].includes(operation) || operation !== 'test' && !validName(file)) throw Error('Navbat ma’lumotlari noto‘g‘ri');
-    const job = { id: crypto.randomUUID(), operation, target, file: file || null, prune: Boolean(options.prune), status: 'waiting', created: new Date().toISOString(), started: null, finished: null, error: null };
+    if (!['upload', 'download', 'test'].includes(operation) || (operation !== 'test' && !validName(file)))
+      throw Error('Navbat ma’lumotlari noto‘g‘ri');
+    const job = {
+      id: crypto.randomUUID(),
+      operation,
+      target,
+      file: file || null,
+      prune: Boolean(options.prune),
+      status: 'waiting',
+      created: new Date().toISOString(),
+      started: null,
+      finished: null,
+      error: null
+    };
     queue.push(job);
     saveQueue();
     audit(options.req || null, 'enqueue', { id: job.id, operation, target, file: job.file });
     start();
     return job;
   }
-  async function drain() { while (worker) await worker; }
+  async function drain() {
+    while (worker) await worker;
+  }
   async function body(req) {
     let raw = '';
     for await (const chunk of req) {
@@ -348,7 +473,13 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
       } else if (['/api/offsite/upload', '/api/offsite/download'].includes(p) && req.method === 'POST') {
         const input = await body(req);
         const operation = p.endsWith('upload') ? 'upload' : 'download';
-        if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !['target', operation === 'upload' ? 'file' : 'name'].includes(k))) throw Error('So‘rov noto‘g‘ri');
+        if (
+          !input ||
+          typeof input !== 'object' ||
+          Array.isArray(input) ||
+          Object.keys(input).some(k => !['target', operation === 'upload' ? 'file' : 'name'].includes(k))
+        )
+          throw Error('So‘rov noto‘g‘ri');
         const name = operation === 'upload' ? input.file : input.name;
         if (operation === 'upload') await localStat(name);
         json(res, 200, { job: enqueue(operation, input.target, name, { req }) });
@@ -356,12 +487,25 @@ function createOffsite({ dir, backupDir = path.resolve(process.env.BACKUP_DIR ||
         json(res, 404, { error: 'Topilmadi' });
       }
     } catch (e) {
-      json(res, 400, { error: e instanceof SyntaxError ? 'JSON noto‘g‘ri' : e.code === 'ENOENT' ? 'Fayl topilmadi' : e.message });
+      json(res, 400, {
+        error: e instanceof SyntaxError ? 'JSON noto‘g‘ri' : e.code === 'ENOENT' ? 'Fayl topilmadi' : e.message
+      });
     }
     return true;
   }
   start();
-  return { handle, enqueue, drain, testTarget, upload, list, download, prune, getTarget, status: () => ({ queue, history: lastHistory() }) };
+  return {
+    handle,
+    enqueue,
+    drain,
+    testTarget,
+    upload,
+    list,
+    download,
+    prune,
+    getTarget,
+    status: () => ({ queue, history: lastHistory() })
+  };
 }
 
 module.exports = { validateDestination, visibleDestination, obscure, rcloneArgs, validName, createOffsite };

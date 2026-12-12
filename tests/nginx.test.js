@@ -29,7 +29,14 @@ function fixture(mode = 'docker') {
     if (args.includes(fail) && fail) throw Error('nginx xatosi');
     return { stdout: '', stderr: 'nginx muvaffaqiyatli' };
   };
-  return { files, calls, nginx: createNginx({ env: { NGINX_MODE: mode }, hostExec }), fail: value => { fail = value; } };
+  return {
+    files,
+    calls,
+    nginx: createNginx({ env: { NGINX_MODE: mode }, hostExec }),
+    fail: value => {
+      fail = value;
+    }
+  };
 }
 
 test('shablon HTTP, ACME, WebSocket va qayta ishlatiladigan SSL yaratadi', () => {
@@ -43,13 +50,17 @@ test('shablon HTTP, ACME, WebSocket va qayta ishlatiladigan SSL yaratadi', () =>
   assert.match(secure, /listen 443 ssl;/);
   assert.match(secure, /return 301 https:\/\/\$host\$request_uri;/);
   assert.equal((secure.match(/proxy_pass/g) || []).length, 1);
-  for (const domains of [['x.com;bad'], ['-a.com'], ['x'], ['a..com']]) assert.throws(() => generateVhost({ ...options, domains }));
-  for (const upstream of ['http://app:0', 'http://app:65536', 'http://app:80;bad', 'https://app:80']) assert.throws(() => generateVhost({ ...options, upstream }));
+  for (const domains of [['x.com;bad'], ['-a.com'], ['x'], ['a..com']])
+    assert.throws(() => generateVhost({ ...options, domains }));
+  for (const upstream of ['http://app:0', 'http://app:65536', 'http://app:80;bad', 'https://app:80'])
+    assert.throws(() => generateVhost({ ...options, upstream }));
   assert.throws(() => generateVhost({ ...options, webroot: '/a/../b' }));
 });
 
 test('konfiguratsiya ma’lumotlari ajratiladi', () => {
-  const result = parseConfig('# listen 99;\nserver { listen 443 ssl; server_name a.com b.com; location / { proxy_pass http://app:3000; } }');
+  const result = parseConfig(
+    '# listen 99;\nserver { listen 443 ssl; server_name a.com b.com; location / { proxy_pass http://app:3000; } }'
+  );
   assert.deepEqual(result.serverNames, ['a.com', 'b.com']);
   assert.deepEqual(result.listens, ['443']);
   assert.equal(result.ssl, true);

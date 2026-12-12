@@ -20,7 +20,7 @@ test('token interfeysi profil va admin oynalariga ulangan', () => {
   assert.match(script, /esc\(item\.username/);
   assert.match(script, /esc\(item\.lastUsedIp/);
   assert.match(script, /\/api\/tokens\?all=1/);
-  assert.match(script, /api\('\/api\/tokens', accountJson/);
+  assert.match(script, /api\(\s*'\/api\/tokens',\s*accountJson/);
   assert.match(script, /api\('\/api\/tokens\/' \+ encodeURIComponent\(id\), \{ method: 'DELETE' \}\)/);
   assert.match(script, /confirmDialog/);
   assert.match(script, /days: days \? Number\(days\) : null/);

@@ -11,14 +11,20 @@ test('yo‘l faqat normalizatsiya qilingan mutlaq manzil bo‘ladi', () => {
 
 test('API sessiyada ko‘rish va yozishda sudo hamda auditni tekshiradi', async () => {
   const calls = [];
-  const files = createFiles({ hostExec: async (args, options) => {
-    calls.push({ args, options });
-    return { stdout: JSON.stringify({ entries: [{ name: 'a\nb' }], truncated: false }) };
-  } });
+  const files = createFiles({
+    hostExec: async (args, options) => {
+      calls.push({ args, options });
+      return { stdout: JSON.stringify({ entries: [{ name: 'a\nb' }], truncated: false }) };
+    }
+  });
   const audit = [];
   let sudo = false;
   const auth = { audit: (...args) => audit.push(args), requireSudo: () => sudo };
-  const json = (res, status, data) => { res.status = status; res.data = data; return true; };
+  const json = (res, status, data) => {
+    res.status = status;
+    res.data = data;
+    return true;
+  };
   const get = { method: 'GET' };
   let res = {};
   await files.handle(get, res, new URL('http://local/api/files/list?path=%2Ftmp'), json, auth);
@@ -39,12 +45,27 @@ test('API sessiyada ko‘rish va yozishda sudo hamda auditni tekshiradi', async 
 
 test('saqlash versiyani tekshiradi va argumentlarni alohida uzatadi', async () => {
   let call;
-  const files = createFiles({ hostExec: async (args, options) => { call = { args, options }; return { stdout: '' }; } });
+  const files = createFiles({
+    hostExec: async (args, options) => {
+      call = { args, options };
+      return { stdout: '' };
+    }
+  });
   const body = { path: '/tmp/a;touch x', content: 'salom', version: { mtimeNs: '123', size: 5 } };
   const req = Readable.from([Buffer.from(JSON.stringify(body))]);
   req.method = 'POST';
   const res = {};
-  await files.handle(req, res, new URL('http://local/api/files/save'), (r, status, data) => { r.status = status; r.data = data; return true; }, { requireSudo: () => true, audit: () => {} });
+  await files.handle(
+    req,
+    res,
+    new URL('http://local/api/files/save'),
+    (r, status, data) => {
+      r.status = status;
+      r.data = data;
+      return true;
+    },
+    { requireSudo: () => true, audit: () => {} }
+  );
   assert.equal(res.status, 200);
   assert.equal(call.args.at(-1), body.path);
   assert.deepEqual(JSON.parse(call.options.input).version, body.version);

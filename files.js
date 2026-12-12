@@ -6,7 +6,19 @@ const { pipeline } = require('stream/promises');
 const host = require('./hostexec');
 
 const MAX_TEXT = 2 * 1024 * 1024;
-const protectedPaths = new Set(['/', '/etc', '/boot', '/usr', '/bin', '/sbin', '/lib', '/lib64', '/proc', '/sys', '/dev']);
+const protectedPaths = new Set([
+  '/',
+  '/etc',
+  '/boot',
+  '/usr',
+  '/bin',
+  '/sbin',
+  '/lib',
+  '/lib64',
+  '/proc',
+  '/sys',
+  '/dev'
+]);
 const script = String.raw`
 import os, sys, json, stat, pwd, grp, tempfile, shutil, tarfile
 # Report errors as one short line instead of a traceback (exit code stays 1).
@@ -107,7 +119,14 @@ else: raise ValueError('Amal noto‘g‘ri')
 `;
 
 function validPath(value) {
-  return typeof value === 'string' && value.length > 0 && !value.includes('\0') && path.isAbsolute(value) && path.normalize(value) === value && (value === '/' || !value.endsWith('/'));
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    !value.includes('\0') &&
+    path.isAbsolute(value) &&
+    path.normalize(value) === value &&
+    (value === '/' || !value.endsWith('/'))
+  );
 }
 function checkPath(value) {
   if (!validPath(value)) throw Error('Yo‘l mutlaq va normalizatsiya qilingan bo‘lishi kerak');
@@ -131,19 +150,23 @@ function createFiles({ hostExec = host.hostExec, hostStream = host.hostStream, e
     }
     const child = hostStream(['python3', '-c', script, op, p, ...(op === 'upload' ? [String(length)] : [])]);
     let stderr = '';
-    child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-2048); });
+    child.stderr.on('data', chunk => {
+      stderr = (stderr + chunk.toString()).slice(-2048);
+    });
     const done = new Promise((resolve, reject) => {
       child.once('error', reject);
-      child.once('close', code => code === 0 ? resolve() : reject(Error(stderr || 'Host uzatishi bajarilmadi')));
+      child.once('close', code => (code === 0 ? resolve() : reject(Error(stderr || 'Host uzatishi bajarilmadi'))));
     });
     done.catch(() => {});
     try {
       if (op === 'upload') {
         let size = 0;
-        const limiter = new Transform({ transform(chunk, encoding, callback) {
-          size += chunk.length;
-          callback(size > limit ? Error('Yuklash hajmi chegaradan oshdi') : null, chunk);
-        } });
+        const limiter = new Transform({
+          transform(chunk, encoding, callback) {
+            size += chunk.length;
+            callback(size > limit ? Error('Yuklash hajmi chegaradan oshdi') : null, chunk);
+          }
+        });
         await pipeline(req, limiter, child.stdin);
         await done;
         res.end(JSON.stringify({ ok: true }));
@@ -152,7 +175,10 @@ function createFiles({ hostExec = host.hostExec, hostStream = host.hostStream, e
         res.setHeader('Content-Type', op === 'archive' ? 'application/gzip' : 'application/octet-stream');
         const base = (path.basename(p) || 'root') + (op === 'archive' ? '.tar.gz' : '');
         const ascii = base.replace(/[^a-zA-Z0-9._-]/g, '_');
-        res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(base)}`);
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(base)}`
+        );
         await pipeline(child.stdout, res);
         await done;
       }
@@ -167,7 +193,8 @@ function createFiles({ hostExec = host.hostExec, hostStream = host.hostStream, e
     try {
       const readOps = ['list', 'read', 'count', 'download', 'archive'];
       const writeOps = ['save', 'upload', 'mkdir', 'rename', 'copy', 'chmod', 'chown', 'delete'];
-      if (!(req.method === 'GET' && readOps.includes(op)) && !(req.method === 'POST' && writeOps.includes(op))) return json(res, 404, { error: 'Topilmadi' });
+      if (!(req.method === 'GET' && readOps.includes(op)) && !(req.method === 'POST' && writeOps.includes(op)))
+        return json(res, 404, { error: 'Topilmadi' });
       if (writeOps.includes(op) && !auth.requireSudo(req, res, json)) return true;
       if (op === 'upload' || readOps.includes(op)) {
         const p = checkPath(url.searchParams.get('path'));
@@ -197,17 +224,33 @@ function createFiles({ hostExec = host.hostExec, hostStream = host.hostStream, e
         args = [body.mode];
       }
       if (op === 'chown') {
-        if (![body.uid, body.gid].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 4294967294)) throw Error('Egasi yoki guruhi noto‘g‘ri');
+        if (![body.uid, body.gid].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 4294967294))
+          throw Error('Egasi yoki guruhi noto‘g‘ri');
         args = [String(body.uid), String(body.gid)];
       }
       if (op === 'save') {
-        if (typeof body.content !== 'string' || body.content.includes('\0') || Buffer.byteLength(body.content) > MAX_TEXT || !body.version || !/^\d+$/.test(body.version.mtimeNs) || !Number.isSafeInteger(body.version.size) || body.version.size < 0) throw Error('Matn yoki fayl versiyasi noto‘g‘ri');
-        input = JSON.stringify({ content: body.content, version: { mtimeNs: body.version.mtimeNs, size: body.version.size } });
+        if (
+          typeof body.content !== 'string' ||
+          body.content.includes('\0') ||
+          Buffer.byteLength(body.content) > MAX_TEXT ||
+          !body.version ||
+          !/^\d+$/.test(body.version.mtimeNs) ||
+          !Number.isSafeInteger(body.version.size) ||
+          body.version.size < 0
+        )
+          throw Error('Matn yoki fayl versiyasi noto‘g‘ri');
+        input = JSON.stringify({
+          content: body.content,
+          version: { mtimeNs: body.version.mtimeNs, size: body.version.size }
+        });
       }
       await run(op, p, args, input);
       return json(res, 200, { ok: true });
     } catch (error) {
-      if (res.headersSent || res.destroyed) { res.destroy(error); return true; }
+      if (res.headersSent || res.destroyed) {
+        res.destroy(error);
+        return true;
+      }
       const message = error.message.replace(/^Host buyrug‘i bajarilmadi: /, '').trim();
       return json(res, message.includes('CONFLICT:') ? 409 : 400, { error: message.replace('CONFLICT: ', '') });
     }

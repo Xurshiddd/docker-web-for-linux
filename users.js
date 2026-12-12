@@ -12,8 +12,13 @@ let invites;
 let usersVersion;
 let invitesVersion;
 function version(filePath) {
-  try { const stat = fs.statSync(filePath, { bigint: true }); return `${stat.ino}:${stat.mtimeNs}:${stat.size}`; }
-  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+  try {
+    const stat = fs.statSync(filePath, { bigint: true });
+    return `${stat.ino}:${stat.mtimeNs}:${stat.size}`;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
 }
 
 function write(filePath, value) {
@@ -34,7 +39,16 @@ function load() {
     const old = path.join(dir, 'auth.json');
     try {
       const legacy = JSON.parse(fs.readFileSync(old, 'utf8'));
-      users.push({ id: crypto.randomUUID(), username: legacy.username, role: 'admin', passwordHash: legacy.passwordHash, totpSecret: legacy.totpSecret || null, disabled: false, created: legacy.updated || new Date().toISOString(), passwordChanged: legacy.updated || new Date().toISOString() });
+      users.push({
+        id: crypto.randomUUID(),
+        username: legacy.username,
+        role: 'admin',
+        passwordHash: legacy.passwordHash,
+        totpSecret: legacy.totpSecret || null,
+        disabled: false,
+        created: legacy.updated || new Date().toISOString(),
+        passwordChanged: legacy.updated || new Date().toISOString()
+      });
       if (!fs.existsSync(old + '.migrated')) fs.copyFileSync(old, old + '.migrated', fs.constants.COPYFILE_EXCL);
       fs.chmodSync(old + '.migrated', 0o600);
       write(file, users);
@@ -45,9 +59,16 @@ function load() {
   usersVersion = version(file);
   return users;
 }
-function save() { write(file, users); usersVersion = version(file); }
-function find(id) { return load().find(user => user.id === id); }
-function byName(username) { return load().find(user => user.username === username); }
+function save() {
+  write(file, users);
+  usersVersion = version(file);
+}
+function find(id) {
+  return load().find(user => user.id === id);
+}
+function byName(username) {
+  return load().find(user => user.username === username);
+}
 function validate(username, role) {
   if (typeof username !== 'string' || !/^[a-zA-Z0-9_.@-]{3,64}$/.test(username)) throw Error('Login noto‘g‘ri');
   if (!roles.includes(role)) throw Error('Rol noto‘g‘ri');
@@ -56,7 +77,16 @@ function add(username, role, passwordHash, totpSecret = null) {
   validate(username, role);
   if (byName(username)) throw Error('Login mavjud');
   const now = new Date().toISOString();
-  const user = { id: crypto.randomUUID(), username, role, passwordHash, totpSecret, disabled: false, created: now, passwordChanged: now };
+  const user = {
+    id: crypto.randomUUID(),
+    username,
+    role,
+    passwordHash,
+    totpSecret,
+    disabled: false,
+    created: now,
+    passwordChanged: now
+  };
   load().push(user);
   save();
   return user;
@@ -66,24 +96,36 @@ function update(id, changes, actorId) {
   if (!user) throw Object.assign(Error('Foydalanuvchi topilmadi'), { status: 404 });
   if (changes.role !== undefined && !roles.includes(changes.role)) throw Error('Rol noto‘g‘ri');
   if (changes.disabled !== undefined && typeof changes.disabled !== 'boolean') throw Error('Holat noto‘g‘ri');
-  if (changes.remove && actorId === id) throw Object.assign(Error('O‘z hisobingizni o‘chira olmaysiz'), { status: 409 });
-  if (user.role === 'admin' && !user.disabled && (changes.remove || changes.disabled === true || (changes.role && changes.role !== 'admin')) && load().filter(u => u.role === 'admin' && !u.disabled).length === 1) throw Object.assign(Error('Oxirgi faol admin himoyalangan'), { status: 409 });
+  if (changes.remove && actorId === id)
+    throw Object.assign(Error('O‘z hisobingizni o‘chira olmaysiz'), { status: 409 });
+  if (
+    user.role === 'admin' &&
+    !user.disabled &&
+    (changes.remove || changes.disabled === true || (changes.role && changes.role !== 'admin')) &&
+    load().filter(u => u.role === 'admin' && !u.disabled).length === 1
+  )
+    throw Object.assign(Error('Oxirgi faol admin himoyalangan'), { status: 409 });
   if (changes.remove) {
     require('./tokens').removeUser(id);
     users.splice(users.indexOf(user), 1);
-  }
-  else Object.assign(user, changes);
+  } else Object.assign(user, changes);
   save();
   return user;
 }
 function loadInvites() {
   if (invites && invitesVersion === version(inviteFile)) return invites;
-  try { invites = JSON.parse(fs.readFileSync(inviteFile, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; invites = {}; }
+  try {
+    invites = JSON.parse(fs.readFileSync(inviteFile, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    invites = {};
+  }
   invitesVersion = version(inviteFile);
   return invites;
 }
-function tokenHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }
+function tokenHash(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 function invitation(id) {
   if (!find(id)) throw Error('Foydalanuvchi topilmadi');
   const all = loadInvites();
@@ -109,6 +151,20 @@ function startInvite(token, secret) {
   invitesVersion = version(inviteFile);
   return item;
 }
-function consume(token) { delete loadInvites()[tokenHash(token)]; write(inviteFile, invites); invitesVersion = version(inviteFile); }
-function publicUser(user) { return { id: user.id, username: user.username, role: user.role, disabled: user.disabled, created: user.created, passwordChanged: user.passwordChanged, totp: !!user.totpSecret }; }
+function consume(token) {
+  delete loadInvites()[tokenHash(token)];
+  write(inviteFile, invites);
+  invitesVersion = version(inviteFile);
+}
+function publicUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    disabled: user.disabled,
+    created: user.created,
+    passwordChanged: user.passwordChanged,
+    totp: !!user.totpSecret
+  };
+}
 module.exports = { load, save, find, byName, add, update, invitation, invite, startInvite, consume, publicUser, file };

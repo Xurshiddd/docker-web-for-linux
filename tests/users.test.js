@@ -11,11 +11,29 @@ const auth = require('../auth');
 const users = require('../users');
 const permissions = require('../permissions');
 const secret = auth.base32Encode(crypto.randomBytes(20));
-fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({ username: 'owner', passwordHash: auth.hashPassword('correct password'), totpSecret: secret }));
-function json(res, status, body) { res.status = status; res.body = body; }
+fs.writeFileSync(
+  path.join(dir, 'auth.json'),
+  JSON.stringify({ username: 'owner', passwordHash: auth.hashPassword('correct password'), totpSecret: secret })
+);
+function json(res, status, body) {
+  res.status = status;
+  res.body = body;
+}
 async function request(endpoint, body, cookie, method = 'POST') {
-  const req = { method, headers: { cookie: cookie || '' }, socket: { remoteAddress: '127.0.0.7' }, async *[Symbol.asyncIterator]() { yield JSON.stringify(body || {}); } };
-  const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; } };
+  const req = {
+    method,
+    headers: { cookie: cookie || '' },
+    socket: { remoteAddress: '127.0.0.7' },
+    async *[Symbol.asyncIterator]() {
+      yield JSON.stringify(body || {});
+    }
+  };
+  const res = {
+    headers: {},
+    setHeader(k, v) {
+      this.headers[k] = v;
+    }
+  };
   const handler = endpoint.startsWith('/api/users') ? auth.handleUsers : auth.handle;
   assert.equal(await handler(req, res, new URL(endpoint, 'http://localhost'), json), true);
   return res;
@@ -34,7 +52,12 @@ test('migration, CLI, invitation and live session roles', async () => {
   response = await request('/api/auth/invite/start', { token });
   const enrollment = response.body.totpSecret;
   const code = auth.hotp(auth.base32Decode(enrollment), Math.floor(Date.now() / 30000));
-  response = await request('/api/auth/invite/accept', { token, password: 'a new strong password', totpSecret: enrollment, totpCode: code });
+  response = await request('/api/auth/invite/accept', {
+    token,
+    password: 'a new strong password',
+    totpSecret: enrollment,
+    totpCode: code
+  });
   assert.equal(response.status, 200);
   const cookie = response.headers['Set-Cookie'];
   const req = { headers: { cookie }, socket: { remoteAddress: '127.0.0.7' } };

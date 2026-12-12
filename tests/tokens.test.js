@@ -26,7 +26,12 @@ test('tokenlar xeshlanadi, tekshiriladi va foydalanuvchi holatiga bog‘liq', ()
   assert.equal(tokens.verify(created.token, '127.0.0.1').role, 'operator');
   const req = { headers: { authorization: 'Bearer ' + created.token }, socket: { remoteAddress: '127.0.0.1' } };
   let status;
-  assert.equal(auth.requireSudo(req, {}, (_res, code) => { status = code; }), false);
+  assert.equal(
+    auth.requireSudo(req, {}, (_res, code) => {
+      status = code;
+    }),
+    false
+  );
   assert.equal(status, 403);
   const firstUsed = tokens.load()[0].lastUsedAt;
   tokens.verify(created.token, 'another');
@@ -63,29 +68,50 @@ test('token cheklovlari va sudo', () => {
 test('API token integratsiyasi', async t => {
   let server;
   try {
-    server = await startServer({ users: [{ username: 'tester', role: 'operator' }] , env: { SUDO_DURATION_MS: '600000' } });
+    server = await startServer({
+      users: [{ username: 'tester', role: 'operator' }],
+      env: { SUDO_DURATION_MS: '600000' }
+    });
   } catch (error) {
     if (/listen EPERM|listen EACCES/.test(error.message)) return t.skip('Sandbox lokal port ochishga ruxsat bermaydi');
     throw error;
   }
   t.after(() => server.stop());
   const cookie = await server.login();
-  const sudo = await server.request('/api/auth/sudo', { method: 'POST', cookie, body: { password: server.password, code: server.totp() } });
+  const sudo = await server.request('/api/auth/sudo', {
+    method: 'POST',
+    cookie,
+    body: { password: server.password, code: server.totp() }
+  });
   assert.equal(sudo.status, 200);
-  const create = async scope => server.request('/api/tokens', { method: 'POST', cookie, body: { name: scope, scope, days: null } });
+  const create = async scope =>
+    server.request('/api/tokens', { method: 'POST', cookie, body: { name: scope, scope, days: null } });
   const read = await create('read');
   const role = await create('role');
   assert.equal(read.status, 201);
   assert.equal(role.status, 201);
   const bearer = token => ({ authorization: 'Bearer ' + token, requestOrigin: null });
   const id = 'a'.repeat(12);
-  assert.equal((await server.request(`/api/containers/${id}/start`, { ...bearer(read.body.token), method: 'POST' })).status, 403);
-  assert.equal((await server.request(`/api/containers/${id}/start`, { ...bearer(role.body.token), method: 'POST' })).status, 200);
+  assert.equal(
+    (await server.request(`/api/containers/${id}/start`, { ...bearer(read.body.token), method: 'POST' })).status,
+    403
+  );
+  assert.equal(
+    (await server.request(`/api/containers/${id}/start`, { ...bearer(role.body.token), method: 'POST' })).status,
+    200
+  );
   assert.equal((await server.request('/api/users', bearer(role.body.token))).status, 403);
   assert.equal((await server.request('/api/tokens', bearer(role.body.token))).status, 403);
   assert.equal((await server.request('/api/auth/status', bearer(role.body.token))).status, 403);
-  assert.equal((await server.request('/api/host/services/test.service/stop', { ...bearer(role.body.token), method: 'POST' })).status, 403);
-  assert.equal((await server.request(`/api/containers/${id}/start`, { cookie, requestOrigin: null, method: 'POST' })).status, 403);
+  assert.equal(
+    (await server.request('/api/host/services/test.service/stop', { ...bearer(role.body.token), method: 'POST' }))
+      .status,
+    403
+  );
+  assert.equal(
+    (await server.request(`/api/containers/${id}/start`, { cookie, requestOrigin: null, method: 'POST' })).status,
+    403
+  );
   assert.equal((await server.request('/api/status', { ...bearer('ddp_' + 'x'.repeat(43)), cookie })).status, 401);
   const tokenFile = path.join(server.dir, 'tokens.json');
   const saved = JSON.parse(fs.readFileSync(tokenFile));
@@ -99,7 +125,10 @@ test('API token integratsiyasi', async t => {
   const rows = JSON.parse(fs.readFileSync(path.join(server.dir, 'users.json')));
   rows[0].role = 'viewer';
   fs.writeFileSync(path.join(server.dir, 'users.json'), JSON.stringify(rows));
-  assert.equal((await server.request(`/api/containers/${id}/start`, { ...bearer(role.body.token), method: 'POST' })).status, 403);
+  assert.equal(
+    (await server.request(`/api/containers/${id}/start`, { ...bearer(role.body.token), method: 'POST' })).status,
+    403
+  );
   rows[0].disabled = true;
   fs.writeFileSync(path.join(server.dir, 'users.json'), JSON.stringify(rows));
   assert.equal((await server.request('/api/status', bearer(role.body.token))).status, 401);

@@ -4,16 +4,16 @@
   function angle(value, max) {
     const limit = Number.isFinite(max) && max > 0 ? max : 1;
     const current = Number.isFinite(value) ? value : 0;
-    return -120 + 240 * Math.max(0, Math.min(limit, current)) / limit;
+    return -120 + (240 * Math.max(0, Math.min(limit, current))) / limit;
   }
 
   function scaleNumbers(max) {
     const limit = Number.isFinite(max) && max > 0 ? max : 1;
-    return Array.from({ length: 6 }, (_, i) => Number((limit * i / 5).toPrecision(2)));
+    return Array.from({ length: 6 }, (_, i) => Number(((limit * i) / 5).toPrecision(2)));
   }
 
   function point(degrees, radius) {
-    const radians = (degrees - 90) * Math.PI / 180;
+    const radians = ((degrees - 90) * Math.PI) / 180;
     return [100 + radius * Math.cos(radians), 100 + radius * Math.sin(radians)];
   }
 
@@ -69,7 +69,11 @@
       if (key === scaleKey) return;
       scaleKey = key;
       decorations.replaceChildren();
-      [[0, first, 'good'], [first, second, 'warn'], [second, max, 'bad']].forEach(([from, to, color]) => {
+      [
+        [0, first, 'good'],
+        [first, second, 'warn'],
+        [second, max, 'bad']
+      ].forEach(([from, to, color]) => {
         if (to <= from) return;
         const path = document.createElementNS(ns, 'path');
         path.setAttribute('d', arcPath(from, to, max));
@@ -78,7 +82,7 @@
       });
       for (let i = 0; i <= 25; i++) {
         const major = i % 5 === 0;
-        const degrees = -120 + i * 240 / 25;
+        const degrees = -120 + (i * 240) / 25;
         const a = point(degrees, major ? 65 : 69);
         const b = point(degrees, 74);
         const line = document.createElementNS(ns, 'line');

@@ -12,7 +12,8 @@ async function openFiles(path = '/') {
 
 async function loadFiles(path = filesState.path) {
   const sequence = ++filesState.sequence;
-  filesPage.innerHTML = '<div class="monitor-panel"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>';
+  filesPage.innerHTML =
+    '<div class="monitor-panel"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>';
   try {
     const result = await api(filesUrl('list', path));
     if (sequence !== filesState.sequence) return;
@@ -29,7 +30,8 @@ async function loadFiles(path = filesState.path) {
 function renderFiles() {
   const parts = filesState.path.split('/').filter(Boolean);
   const crumbs = ['/', ...parts.map((_, i) => '/' + parts.slice(0, i + 1).join('/'))];
-  const entries = filesState.entries.map((entry, index) => ({ ...entry, index }))
+  const entries = filesState.entries
+    .map((entry, index) => ({ ...entry, index }))
     .filter(entry => filesState.hidden || !entry.name.startsWith('.'));
   entries.sort((a, b) => {
     const key = filesState.sort;
@@ -54,31 +56,48 @@ function filesDialog(title, html, onSubmit) {
   $('files-dialog-submit').addEventListener('click', async event => {
     const button = event.currentTarget;
     button.disabled = true;
-    try { await onSubmit(); } catch (error) { notify(error.message, 'error'); }
-    finally { button.disabled = false; }
+    try {
+      await onSubmit();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   });
 }
 
 async function filesPost(op, body) {
-  return api('/api/files/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return api('/api/files/' + op, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
 }
 
 async function filesEditor(path) {
   const result = await api(filesUrl('read', path));
-  filesDialog('Matn muharriri', `<p class="files-name">${esc(path)}</p><textarea id="files-editor" class="modal-input files-editor" aria-label="Fayl matni"></textarea><button type="button" class="primary" id="files-dialog-submit">Saqlash</button>`, async () => {
-    try {
-      await filesPost('save', { path, content: $('files-editor').value, version: { mtimeNs: result.mtimeNs, size: result.size } });
-      $('modal').close();
-      notify('Fayl saqlandi', 'success');
-      await loadFiles();
-    } catch (error) {
-      if (error.message.includes('tashqaridan o‘zgargan')) {
-        notify('Fayl tashqaridan o‘zgargan. Matningizni nusxalab oling va faylni qayta oching.', 'error');
-        return;
+  filesDialog(
+    'Matn muharriri',
+    `<p class="files-name">${esc(path)}</p><textarea id="files-editor" class="modal-input files-editor" aria-label="Fayl matni"></textarea><button type="button" class="primary" id="files-dialog-submit">Saqlash</button>`,
+    async () => {
+      try {
+        await filesPost('save', {
+          path,
+          content: $('files-editor').value,
+          version: { mtimeNs: result.mtimeNs, size: result.size }
+        });
+        $('modal').close();
+        notify('Fayl saqlandi', 'success');
+        await loadFiles();
+      } catch (error) {
+        if (error.message.includes('tashqaridan o‘zgargan')) {
+          notify('Fayl tashqaridan o‘zgargan. Matningizni nusxalab oling va faylni qayta oching.', 'error');
+          return;
+        }
+        throw error;
       }
-      throw error;
     }
-  });
+  );
   $('files-editor').value = result.content;
 }
 
@@ -86,7 +105,10 @@ async function filesAction(action, entry) {
   const path = entry ? filesJoin(filesState.path, entry.name) : filesState.path;
   if (action === 'reload') return loadFiles();
   if (action === 'up') return loadFiles(filesState.path.slice(0, filesState.path.lastIndexOf('/')) || '/');
-  if (action === 'hidden') { filesState.hidden = !filesState.hidden; return renderFiles(); }
+  if (action === 'hidden') {
+    filesState.hidden = !filesState.hidden;
+    return renderFiles();
+  }
   if (action === 'open') {
     if (entry.type === 'directory') return loadFiles(path);
     if (entry.type === 'file') return filesEditor(path);
@@ -94,34 +116,55 @@ async function filesAction(action, entry) {
   }
   if (action === 'delete') {
     const count = entry.type === 'directory' ? (await api(filesUrl('count', path))).count : null;
-    if (!await confirmDialog(`${path} o‘chirilsinmi?${count === null ? '' : `\nKatalog ichida ${count} ta bevosita element bor; barcha ichki fayllar ham o‘chiriladi.`}`, { danger: true })) return;
+    if (
+      !(await confirmDialog(
+        `${path} o‘chirilsinmi?${count === null ? '' : `\nKatalog ichida ${count} ta bevosita element bor; barcha ichki fayllar ham o‘chiriladi.`}`,
+        { danger: true }
+      ))
+    )
+      return;
     await filesPost('delete', { path });
     notify('O‘chirildi', 'success');
     return loadFiles();
   }
-  const fields = action === 'mkdir' ? '<label>Katalog nomi<input id="files-value" class="modal-input" required></label>' :
-    action === 'rename' || action === 'copy' ? `<label>Yangi mutlaq yo‘l<input id="files-value" class="modal-input" value="${esc(path)}" required></label>` :
-    action === 'chmod' ? `<label>Oktal huquqlar<input id="files-value" class="modal-input" value="${esc(entry.mode)}" inputmode="numeric" required></label>` :
-    '<label>UID<input id="files-uid" class="modal-input" type="number" min="0" required></label><label>GID<input id="files-gid" class="modal-input" type="number" min="0" required></label>';
-  const titles = { mkdir: 'Yangi katalog', rename: 'Nomini o‘zgartirish', copy: 'Nusxalash', chmod: 'Huquqlarni o‘zgartirish', chown: 'Egasi va guruhini o‘zgartirish' };
-  filesDialog(titles[action], `<p class="files-name">${esc(path)}</p>${fields}<button type="button" class="primary" id="files-dialog-submit">Tasdiqlash</button>`, async () => {
-    let body = { path };
-    if (action === 'mkdir') {
-      const name = $('files-value').value;
-      if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\0')) throw Error('Katalog nomi noto‘g‘ri');
-      body.path = filesJoin(path, name);
-    } else if (action === 'rename' || action === 'copy') body.target = $('files-value').value;
-    else if (action === 'chmod') body.mode = $('files-value').value;
-    else {
-      if (!$('files-uid').value || !$('files-gid').value) throw Error('UID va GID kiriting');
-      body.uid = Number($('files-uid').value);
-      body.gid = Number($('files-gid').value);
+  const fields =
+    action === 'mkdir'
+      ? '<label>Katalog nomi<input id="files-value" class="modal-input" required></label>'
+      : action === 'rename' || action === 'copy'
+        ? `<label>Yangi mutlaq yo‘l<input id="files-value" class="modal-input" value="${esc(path)}" required></label>`
+        : action === 'chmod'
+          ? `<label>Oktal huquqlar<input id="files-value" class="modal-input" value="${esc(entry.mode)}" inputmode="numeric" required></label>`
+          : '<label>UID<input id="files-uid" class="modal-input" type="number" min="0" required></label><label>GID<input id="files-gid" class="modal-input" type="number" min="0" required></label>';
+  const titles = {
+    mkdir: 'Yangi katalog',
+    rename: 'Nomini o‘zgartirish',
+    copy: 'Nusxalash',
+    chmod: 'Huquqlarni o‘zgartirish',
+    chown: 'Egasi va guruhini o‘zgartirish'
+  };
+  filesDialog(
+    titles[action],
+    `<p class="files-name">${esc(path)}</p>${fields}<button type="button" class="primary" id="files-dialog-submit">Tasdiqlash</button>`,
+    async () => {
+      let body = { path };
+      if (action === 'mkdir') {
+        const name = $('files-value').value;
+        if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\0'))
+          throw Error('Katalog nomi noto‘g‘ri');
+        body.path = filesJoin(path, name);
+      } else if (action === 'rename' || action === 'copy') body.target = $('files-value').value;
+      else if (action === 'chmod') body.mode = $('files-value').value;
+      else {
+        if (!$('files-uid').value || !$('files-gid').value) throw Error('UID va GID kiriting');
+        body.uid = Number($('files-uid').value);
+        body.gid = Number($('files-gid').value);
+      }
+      await filesPost(action, body);
+      $('modal').close();
+      notify('Amal bajarildi', 'success');
+      await loadFiles();
     }
-    await filesPost(action, body);
-    $('modal').close();
-    notify('Amal bajarildi', 'success');
-    await loadFiles();
-  });
+  );
 }
 
 function filesUploadRequest(file, path, progress) {
@@ -129,13 +172,15 @@ function filesUploadRequest(file, path, progress) {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', filesUrl('upload', path));
     xhr.upload.onprogress = event => {
-      if (event.lengthComputable) progress.value = event.loaded / event.total * 100;
+      if (event.lengthComputable) progress.value = (event.loaded / event.total) * 100;
     };
     xhr.onerror = () => reject(Error('Yuklashda tarmoq xatosi'));
     xhr.onabort = () => reject(Error('Yuklash bekor qilindi'));
     xhr.onload = () => {
       let result = {};
-      try { result = JSON.parse(xhr.responseText); } catch {}
+      try {
+        result = JSON.parse(xhr.responseText);
+      } catch {}
       if (xhr.status === 403 && result.sudo) return resolve(false);
       if (xhr.status < 200 || xhr.status >= 300) return reject(Error(result.error || 'Yuklash bajarilmadi'));
       resolve(true);
@@ -148,7 +193,12 @@ async function filesUpload(list) {
   const directory = filesState.path;
   const files = [...list];
   if (!files.length) return;
-  if (!await confirmDialog(`${files.length} ta fayl ${directory} katalogiga yuklansinmi? Bir xil nomli fayllar almashtiriladi.`)) return;
+  if (
+    !(await confirmDialog(
+      `${files.length} ta fayl ${directory} katalogiga yuklansinmi? Bir xil nomli fayllar almashtiriladi.`
+    ))
+  )
+    return;
   const area = $('files-progress');
   for (const file of files) {
     const row = document.createElement('div');
@@ -198,8 +248,12 @@ filesPage.addEventListener('submit', event => {
   loadFiles(event.target.elements.path.value);
 });
 filesPage.addEventListener('change', event => {
-  if (event.target.id === 'files-sort') { filesState.sort = event.target.value; renderFiles(); }
-  if (event.target.id === 'files-upload') filesUpload(event.target.files).catch(error => notify(error.message, 'error'));
+  if (event.target.id === 'files-sort') {
+    filesState.sort = event.target.value;
+    renderFiles();
+  }
+  if (event.target.id === 'files-upload')
+    filesUpload(event.target.files).catch(error => notify(error.message, 'error'));
 });
 filesPage.addEventListener('dragover', event => {
   if (!event.target.closest('#files-drop')) return;
@@ -213,8 +267,9 @@ filesPage.addEventListener('drop', event => {
 });
 document.querySelector('[data-tab="files"]').addEventListener('click', () => loadFiles());
 
-if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', event => {
-  for (const menu of document.querySelectorAll('.files-more[open]')) {
-    if (!menu.contains(event.target) || event.target.closest('.files-menu button')) menu.open = false;
-  }
-});
+if (typeof document !== 'undefined' && document.addEventListener)
+  document.addEventListener('click', event => {
+    for (const menu of document.querySelectorAll('.files-more[open]')) {
+      if (!menu.contains(event.target) || event.target.closest('.files-menu button')) menu.open = false;
+    }
+  });

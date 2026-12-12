@@ -27,13 +27,26 @@ test('HTTP: login, 2FA, cookie, origin, sessiya va xavfsizlik sarlavhalari', asy
   assert.match(health.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
   assert.equal((await s.request('/api/status')).status, 401);
-  assert.equal((await s.request('/api/auth/login', { method: 'POST', requestOrigin: 'http://evil.test', body: {} })).status, 403);
+  assert.equal(
+    (await s.request('/api/auth/login', { method: 'POST', requestOrigin: 'http://evil.test', body: {} })).status,
+    403
+  );
   assert.equal((await s.request('/api/auth/login', { method: 'POST', requestOrigin: null, body: {} })).status, 403);
-  assert.equal((await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password: 'wrong' } })).status, 401);
+  assert.equal(
+    (await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password: 'wrong' } })).status,
+    401
+  );
   const first = await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password } });
   assert.equal(first.body.step, 'totp');
-  assert.equal((await s.request('/api/auth/totp', { method: 'POST', body: { ticket: first.body.ticket, code: 'invalid' } })).status, 401);
-  const login = await s.request('/api/auth/totp', { method: 'POST', body: { ticket: first.body.ticket, code: s.totp(-1) } });
+  assert.equal(
+    (await s.request('/api/auth/totp', { method: 'POST', body: { ticket: first.body.ticket, code: 'invalid' } }))
+      .status,
+    401
+  );
+  const login = await s.request('/api/auth/totp', {
+    method: 'POST',
+    body: { ticket: first.body.ticket, code: s.totp(-1) }
+  });
   assert.equal(login.status, 200);
   const setCookie = login.headers.get('set-cookie');
   assert.match(setCookie, /HttpOnly/i);
@@ -49,10 +62,16 @@ test('HTTP: xato urinishlar bloklanadi', async t => {
   const s = await server(t);
   if (!s) return;
   for (let i = 0; i < 5; i++) {
-    const result = await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password: 'wrong' } });
+    const result = await s.request('/api/auth/login', {
+      method: 'POST',
+      body: { username: 'tester', password: 'wrong' }
+    });
     assert.equal(result.status, 401);
   }
-  assert.equal((await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password } })).status, 429);
+  assert.equal(
+    (await s.request('/api/auth/login', { method: 'POST', body: { username: 'tester', password } })).status,
+    429
+  );
 });
 
 test('HTTP: sudo muddati, Docker argumentlari, audit va nom validatsiyasi', async t => {

@@ -42,7 +42,14 @@ test('o‘zgarish nusxalanadi va boshqa satrlar saqlanadi', async () => {
     return { stdout: '' };
   };
   const cron = createCron({ dir, hostExec });
-  await cron.change({ action: 'edit', user: 'root', index: 2, line: '0 3 * * * /bin/true', schedule: '*/5 * * * *', command: '/bin/date' });
+  await cron.change({
+    action: 'edit',
+    user: 'root',
+    index: 2,
+    line: '0 3 * * * /bin/true',
+    schedule: '*/5 * * * *',
+    command: '/bin/date'
+  });
   assert.equal(written, 'MAILTO=root\n# izoh\n*/5 * * * * /bin/date\n');
   const backups = await fs.readdir(path.join(dir, 'cron-backups'));
   assert.equal(JSON.parse(await fs.readFile(path.join(dir, 'cron-backups', backups[0]))).crontab, old);

@@ -2,7 +2,8 @@
 function channelFields(settings) {
   const email = settings.email;
   const webhook = settings.webhook;
-  const status = channel => `<p>Oxirgi yuborish: ${esc(channel.lastSent || '—')}${channel.lastError ? ` · Xato: ${esc(channel.lastError)}` : ''}</p>`;
+  const status = channel =>
+    `<p>Oxirgi yuborish: ${esc(channel.lastSent || '—')}${channel.lastError ? ` · Xato: ${esc(channel.lastError)}` : ''}</p>`;
   return `<h2>Email</h2><div class="settings-form">
     <label class="switch"><input id="email-enabled" type="checkbox" ${email.enabled ? 'checked' : ''}><span class="switch-track"></span><span>Yoqilgan</span></label>
     <label>SMTP server<input id="email-host" class="modal-input" value="${esc(email.host)}"></label>
@@ -26,8 +27,27 @@ function channelFields(settings) {
 }
 function channelValues() {
   return {
-    email: { enabled: $('email-enabled').checked, host: $('email-host').value.trim(), port: Number($('email-port').value), security: $('email-security').value, auth: $('email-auth').value, username: $('email-username').value, password: $('email-password').value, from: $('email-from').value.trim(), recipients: $('email-recipients').value.split(',').map(x => x.trim()).filter(Boolean), rejectUnauthorized: $('email-verify').checked },
-    webhook: { enabled: $('webhook-enabled').checked, url: $('webhook-url').value.trim(), format: $('webhook-format').value, secret: $('webhook-secret').value }
+    email: {
+      enabled: $('email-enabled').checked,
+      host: $('email-host').value.trim(),
+      port: Number($('email-port').value),
+      security: $('email-security').value,
+      auth: $('email-auth').value,
+      username: $('email-username').value,
+      password: $('email-password').value,
+      from: $('email-from').value.trim(),
+      recipients: $('email-recipients')
+        .value.split(',')
+        .map(x => x.trim())
+        .filter(Boolean),
+      rejectUnauthorized: $('email-verify').checked
+    },
+    webhook: {
+      enabled: $('webhook-enabled').checked,
+      url: $('webhook-url').value.trim(),
+      format: $('webhook-format').value,
+      secret: $('webhook-secret').value
+    }
   };
 }
 function ruleChannels(key, value) {

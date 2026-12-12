@@ -7,9 +7,17 @@ const rules = [
   { method: 'POST', path: /^\/api\/tokens$/, roles: ['operator', 'viewer'] },
   { method: 'DELETE', path: /^\/api\/tokens\/[0-9a-f-]{36}$/, roles: ['operator', 'viewer'] },
   { method: 'GET', path: /^\/api\/auth\/(?:me|sessions)$/, roles: ['operator', 'viewer'] },
-  { method: 'POST', path: /^\/api\/auth\/(?:password|sudo|logout|sessions\/revoke|sessions\/revoke-others)$/, roles: ['operator', 'viewer'] },
+  {
+    method: 'POST',
+    path: /^\/api\/auth\/(?:password|sudo|logout|sessions\/revoke|sessions\/revoke-others)$/,
+    roles: ['operator', 'viewer']
+  },
   { method: 'GET', path: /^\/api\/(?:status|monitoring|storage|stats)$/, roles: ['operator', 'viewer'] },
-  { method: 'GET', path: /^\/api\/host\/(?:summary|history|processes|ports|services|timers)$/, roles: ['operator', 'viewer'] },
+  {
+    method: 'GET',
+    path: /^\/api\/host\/(?:summary|history|processes|ports|services|timers)$/,
+    roles: ['operator', 'viewer']
+  },
   { method: 'GET', path: /^\/api\/containers\/[a-f0-9]{12,64}\/inspect$/, roles: ['operator', 'viewer'] },
   { method: 'GET', path: /^\/api\/(?:containers|projects)\/[^/]+\/logs$/, roles: ['operator'] },
   { method: 'POST', path: /^\/api\/(?:containers|projects)\/[^/]+\/(?:start|stop|restart)$/, roles: ['operator'] },

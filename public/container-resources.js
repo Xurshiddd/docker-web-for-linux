@@ -4,8 +4,8 @@ function renderContainerResources(id, resources) {
   const r = resources;
   const MiB = 1048576;
   // Inputs are in MiB; the API works in bytes. -1 (unlimited swap) is kept as is.
-  const toMiB = bytes => bytes > 0 ? Math.round(bytes / MiB) : bytes;
-  const toBytes = mib => mib > 0 ? Math.round(mib * MiB) : mib;
+  const toMiB = bytes => (bytes > 0 ? Math.round(bytes / MiB) : bytes);
+  const toBytes = mib => (mib > 0 ? Math.round(mib * MiB) : mib);
   const options = [
     ['no', 'Qayta ishga tushirmaslik'],
     ['always', 'Doimo'],
@@ -26,7 +26,9 @@ function renderContainerResources(id, resources) {
     </div>`;
   $('modal-body').appendChild(section);
   const restart = $('resource-restart');
-  const toggleRetries = () => { $('resource-retries-label').hidden = restart.value !== 'on-failure'; };
+  const toggleRetries = () => {
+    $('resource-retries-label').hidden = restart.value !== 'on-failure';
+  };
   restart.onchange = toggleRetries;
   toggleRetries();
   $('resource-save').onclick = async () => {
@@ -51,11 +53,13 @@ function renderContainerResources(id, resources) {
     }
     if (!Object.keys(changes).length) return notify('O‘zgarish yo‘q');
     try {
-      await withLoading($('resource-save'), () => api(`/api/containers/${encodeURIComponent(id)}/resources`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(changes)
-      }));
+      await withLoading($('resource-save'), () =>
+        api(`/api/containers/${encodeURIComponent(id)}/resources`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(changes)
+        })
+      );
       notify('Resurslar saqlandi', 'success');
       await showDetails(id);
     } catch (error) {
