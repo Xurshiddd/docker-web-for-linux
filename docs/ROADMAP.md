@@ -22,3 +22,22 @@ Har bir bosqichni Codex yozadi. Claude kodni o'qiydi, kompyuterda sinaydi va yax
 | 7 | Ogohlantirishlar: Telegram bot, uptime va SSL tekshiruvlari, ogohlantirish qoidalari | ✅ |
 | 8 | Jadval bo'yicha backuplar va eski nusxalarni avtomatik tozalash | ✅ |
 | 9 | Hujjatlar, `install.sh` yangilanishi, to'liq qayta sinov | ✅ |
+
+## 2-bosqich: kuchaytirish va yangi imkoniyatlar (`improvements` branch)
+
+| # | Vazifa | Holat |
+|---|--------|-------|
+| 1 | CSP, HSTS, ALLOWED_IPS, ishonchli proxy | ✅ `694c225` |
+| 2 | Tashqi backup (S3/SFTP, rclone) | ✅ `e7c5265`, `65591d8` |
+| 3 | API integratsiya testlari | ✅ `5577e07` |
+| 4 | Image yangilanishlari, konteyner resurs chegaralari | ✅ `cf6cfd3`, `bff76c2` |
+| 5 | Nginx virtual hostlar | ✅ `d618cee` |
+| 6 | SSL sertifikatlari (certbot) | ✅ `f7bf1d8`, `2a330e4` |
+| 7 | Fayl menejeri | ✅ `8fb585d`, `def5c84` |
+| 8 | Cron muharriri | ✅ `68f7672` |
+| 9 | Email va webhook ogohlantirishlari | ✅ `3b627b5` |
+| 10 | Ko'p foydalanuvchi va rollar (admin/operator/viewer), takliflar | ✅ `26b6c11`, `a417349`, `c3dcc27` |
+| 11 | API tokenlar | ✅ `f60468b`, `0de59e7` |
+| 12 | Spidometr ko'rinishidagi ko'rsatkichlar | ✅ `2e01bc8` |
+
+Jonli sinalmaganlar: haqiqiy Let's Encrypt sertifikat olish (ochiq domen kerak), cron yozish (foydalanuvchi crontabini o'zgartirmaslik uchun), haqiqiy SMTP/S3. Nginx, fayl menejeri va cron uchun host'da python3 kerak.
