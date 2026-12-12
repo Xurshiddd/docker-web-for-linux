@@ -195,7 +195,7 @@ function createNginx({ env = process.env, hostExec = defaultHostExec } = {}) {
       return json(res, 400, { error: error.message });
     }
   }
-  return { handle, list, change, test: () => locked(() => run(['-t'])), mode };
+  return { handle, list, change, read: (name, enabled = true) => { validate(name); return file('read', name + (enabled ? '' : '.disabled')); }, reload: () => locked(() => run(['-s', 'reload'])), test: () => locked(() => run(['-t'])), mode };
 }
 
 module.exports = { createNginx, generateVhost, parseConfig, validDomain };

@@ -40,6 +40,7 @@ const alerts=require('./alerts').createAlerts(auth.dataDir,{
   containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));const want=containers.filter(c=>c.State==='running'||c.State==='exited'),apply=info=>{const c=want.find(x=>info.Id&&info.Id.startsWith(x.ID));if(!c)return;if(Number.isFinite(info.RestartCount))c.RestartCount=info.RestartCount;c.InspectState=info.State};const fmt='{"Id":{{json .Id}},"RestartCount":{{json .RestartCount}},"State":{{json .State}}}';for(let i=0;i<want.length;i+=100){const ids=want.slice(i,i+100).map(c=>c.ID);try{lines(await docker(['inspect','-f',fmt,...ids])).forEach(apply)}catch{await Promise.all(ids.map(async id=>{try{lines(await docker(['inspect','-f',fmt,id])).forEach(apply)}catch{}}))}}return {containers,events:monitor.snapshot().events}},
   systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
 });
+const certs=require('./certs').createCerts({nginx,auth,alerts});
 const imageUpdates=require('./image-updates').createImageUpdates({dir:auth.dataDir,docker,hostExec,alerts});
 const offsite=require('./offsite').createOffsite({dir:auth.dataDir,auth,alerts});
 const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts,offsite});
@@ -60,6 +61,7 @@ const server = http.createServer(async (req,res) => {
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
       if(url.pathname.startsWith('/api/nginx')){await nginx.handle(req,res,url,json,auth);return;}
+      if(await certs.handle(req,res,url,json))return;
       if(await imageUpdates.handle(req,res,url,json,auth))return;
       if(await uptime.handle(req,res,url,json,auth))return;
       if(await alerts.handle(req,res,url,json,auth))return;
@@ -206,19 +208,19 @@ server.on('upgrade',async(req,socket,head)=>{
     ws.on('close',()=>{if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});cleanup()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
-server.listen(port,host,()=>{alerts.start();backupScheduler.start();imageUpdates.start();console.log(`Docker Dashboard: http://${host}:${server.address().port}`)});
+server.listen(port,host,()=>{alerts.start();backupScheduler.start();imageUpdates.start();certs.start();console.log(`Docker Dashboard: http://${host}:${server.address().port}`)});
 
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   const hard = setTimeout(()=>process.exit(1), 10000); hard.unref();
   clearInterval(hostTimer); clearInterval(monitorTimer);
-  alerts.stop(); imageUpdates.stop(); uptime.close(); backupScheduler.stop();
+  alerts.stop(); imageUpdates.stop(); uptime.close(); backupScheduler.stop(); certs.stop();
   const closed = new Promise(resolve=>server.close(resolve));
   server.closeIdleConnections?.();
   for (const ws of sockets.clients) { ws.cleanupTerminal?.(); ws.terminate(); }
   await closed;
-  await Promise.allSettled([alerts.drain(), imageUpdates.drain(), uptime.drain(), backups.drain(), offsite.drain(), ...pending]);
+  await Promise.allSettled([alerts.drain(), imageUpdates.drain(), uptime.drain(), backups.drain(), offsite.drain(), certs.drain(), ...pending]);
   await backupScheduler.drain();
   while (pending.size) await Promise.allSettled([...pending]);
   clearTimeout(hard);
