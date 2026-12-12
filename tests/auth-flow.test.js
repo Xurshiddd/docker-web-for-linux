@@ -35,8 +35,11 @@ test('two-step login and direct login', async () => {
   assert.ok(auth.getSession({ headers: { cookie: res.headers['set-cookie'] }, socket: { remoteAddress: '127.0.0.1' } }));
   res = await request('/api/auth/totp', { ticket, code });
   assert.equal(res.status, 401); assert.equal(res.body.restart, true);
-  writeConfig({ ...config, totpSecret: null });
+  const users = require('../users');
+  users.byName('owner').totpSecret = null;
+  users.save();
   res = await request('/api/auth/login', { username: 'owner', password: 'correct password' });
-  assert.equal(res.body.ok, true); assert.match(res.headers['set-cookie'], /^dd_session=/);
+  assert.equal(res.body.step, 'setup'); assert.ok(res.body.invite);
+  assert.equal(res.headers['set-cookie'], undefined);
 });
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));

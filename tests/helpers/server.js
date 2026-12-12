@@ -23,6 +23,10 @@ async function startServer(options = {}) {
   fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({
     username: 'tester', passwordHash: auth.hashPassword(password), totpSecret: secret
   }));
+  if (options.users) {
+    const rows = options.users.map(user => ({ id: crypto.randomUUID(), username: user.username, role: user.role, passwordHash: auth.hashPassword(user.password || password), totpSecret: user.totpSecret || secret, disabled: false, created: new Date().toISOString(), passwordChanged: new Date().toISOString(), ...user }));
+    fs.writeFileSync(path.join(dir, 'users.json'), JSON.stringify(rows), { mode: 0o600 });
+  }
   const log = path.join(dir, 'docker.jsonl');
   const responses = path.join(dir, 'responses.json');
   fs.writeFileSync(responses, JSON.stringify({

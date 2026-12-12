@@ -3,6 +3,8 @@
 // Only explicitly reviewed routes are available to non-admin roles.
 // Unknown routes, including new write endpoints, are admin-only.
 const rules = [
+  { method: 'GET', path: /^\/api\/auth\/(?:me|sessions)$/, roles: ['operator', 'viewer'] },
+  { method: 'POST', path: /^\/api\/auth\/(?:password|sudo|logout|sessions\/revoke|sessions\/revoke-others)$/, roles: ['operator', 'viewer'] },
   { method: 'GET', path: /^\/api\/(?:status|monitoring|storage|stats)$/, roles: ['operator', 'viewer'] },
   { method: 'GET', path: /^\/api\/host\/(?:summary|history|processes|ports|services|timers)$/, roles: ['operator', 'viewer'] },
   { method: 'GET', path: /^\/api\/containers\/[a-f0-9]{12,64}\/inspect$/, roles: ['operator', 'viewer'] },

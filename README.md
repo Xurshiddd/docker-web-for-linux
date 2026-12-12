@@ -14,9 +14,9 @@ Server Panel — bitta egasi uchun Linux server va Docker boshqaruv paneli. Node
 
 ## Xavfsizlik
 
-Audit API `/api/audit?username=login` yozuvlarni foydalanuvchi nomi bo‘yicha filtrlaydi. Ruxsatlar jadvali `permissions.js` da; ko‘p foydalanuvchili autentifikatsiya hali amalga oshirilmagan va mavjud hisob admin sifatida ishlaydi.
+Audit API `/api/audit?username=login` yozuvlarni foydalanuvchi nomi bo‘yicha filtrlaydi. Ruxsatlar jadvali `permissions.js` da.
 
-Panelga login va parol bilan kiriladi; 2FA yoqilgan bo‘lsa authenticator kodi ham talab qilinadi. Xavfli server amallari uchun 10 daqiqalik sudo rejimi qayta tasdiqlashni talab qiladi. O‘zgartirish so‘rovlarining Origin manzili tekshiriladi, muhim amallar audit jurnaliga yoziladi. Sessiyalar xizmat qayta ishga tushganda tugaydi.
+Panelga login va parol bilan kiriladi; Authenticator kodi ham talab qilinadi. Xavfli server amallari uchun 10 daqiqalik sudo rejimi qayta tasdiqlashni talab qiladi. O‘zgartirish so‘rovlarining Origin manzili tekshiriladi, muhim amallar audit jurnaliga yoziladi. Sessiyalar xizmat qayta ishga tushganda tugaydi.
 
 `dockerdash` foydalanuvchisi `docker` guruhida ishlaydi. Docker socket’iga kirish host’dagi root huquqiga teng: panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llasin, HTTPS ortida saqlasin. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Host amallari Docker orqali bajariladi.
 
@@ -141,3 +141,9 @@ Xizmatlar → Cron tizim crontablari, foydalanuvchi vazifalari va davriy skriptl
 ## Email va webhook ogohlantirishlari
 
 Ogohlantirishlar sozlamalarida Telegram, SMTP email va webhook kanallarini yoqing va har bir qoida uchun kanallarni tanlang. Email SSL/TLS yoki STARTTLS va PLAIN/LOGIN autentifikatsiyasini qo‘llaydi; bir nechta qabul qiluvchi vergul bilan ajratiladi. Sertifikat tekshiruvini o‘chirish xavfsizlikni kamaytiradi. Webhook HTTPS talab qiladi (lokal HTTP bundan mustasno); JSON, Slack va Discord formatlari mavjud. Maxfiy kalit berilsa `X-Signature` sarlavhasida tana uchun HMAC-SHA256 yuboriladi. Sozlamalarni saqlash sudo tasdig‘ini talab qiladi, parol va kalit API javobida qaytarilmaydi. Sinovdan oldin sozlamalarni saqlang.
+
+## Panel hisoblari
+
+Hisoblar `DATA_DIR/users.json` faylida saqlanadi; eski `auth.json` birinchi ishga tushishda admin hisobiga ko‘chiriladi va `auth.json.migrated` nusxasi saqlanadi. Rollar: `admin`, `operator`, `viewer`. Har bir hisob uchun 2FA majburiy. Taklif havolasi 24 soat amal qiladi va bir marta ishlatiladi; havolani faqat ishonchli kanal orqali yuboring. `PUBLIC_ORIGIN` taklif havolasining asosiy manzilini belgilaydi. Taklifni qabul qilish API orqali mavjud; uning interfeysi keyingi bosqichda qo‘shiladi.
+
+Birinchi hisob `node auth.js setup` bilan yaratiladi. Keyingi hisoblar `node auth.js add-user LOGIN ROLE` orqali qo‘shiladi. `list-users`, `set-role LOGIN ROLE`, `disable LOGIN`, `enable LOGIN`, `reset-password LOGIN`, `reset-2fa LOGIN` buyruqlari mavjud. API orqali hisoblarni boshqarish faqat sudo rejimidagi admin uchun ochiq. Rol yoki blok holati keyingi so‘rovda darhol tekshiriladi.

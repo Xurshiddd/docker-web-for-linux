@@ -17,6 +17,7 @@ const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const { createMonitor } = require('./monitoring');
 const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
+require('./users').load();
 const permissions = require('./permissions');
 const version = require('./package.json').version;
 const containerResources = require('./container-resources');
@@ -60,7 +61,8 @@ const server = http.createServer(async (req,res) => {
     if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
     const publicPage=req.method==='GET'&&['/login','/login.js','/style.css','/login.css'].includes(url.pathname);
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
-    if(isApi && !permissions.allowed(auth.getSession(req)?.role || 'admin', req.method, url.pathname))return json(res,403,{error:'Bu amal uchun ruxsat yo‘q'});
+    if(url.pathname.startsWith('/api/users') && await auth.handleUsers(req,res,url,json))return;
+    if(isApi && !permissions.allowed(auth.getSession(req)?.role, req.method, url.pathname))return json(res,403,{error:'Bu amal uchun ruxsat yo‘q'});
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
@@ -197,7 +199,7 @@ server.on('upgrade',async(req,socket,head)=>{
   if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
   const hostTerminal=url.pathname==='/api/host-terminal';
-  if(!permissions.allowed(auth.getSession(req)?.role || 'admin','WS',url.pathname)){socket.destroy();return}
+  if(!permissions.allowed(auth.getSession(req)?.role,'WS',url.pathname)){socket.destroy();return}
   if(!match&&!hostTerminal){socket.destroy();return}
   if(match)try {const state=await docker(['inspect','--format','{{.State.Running}}',match[1]]);if(state.trim()!=='true'){socket.destroy();return}}
   catch{socket.destroy();return}
