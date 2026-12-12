@@ -152,3 +152,8 @@ input[type=checkbox]{accent-color:var(--accent,#2563eb)}
 .host-bar i.width-98{width:98%}.security-chart i.height-98{height:98%}
 .host-bar i.width-99{width:99%}.security-chart i.height-99{height:99%}
 .host-bar i.width-100{width:100%}.security-chart i.height-100{height:100%}
+
+.offsite-choices{display:grid;gap:10px;min-width:0;border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px}
+.offsite-job{display:grid;gap:5px;padding:12px 0;border-top:1px solid var(--border);font-size:12px;overflow-wrap:anywhere}
+.offsite-error{color:var(--danger, #bb4e4e);white-space:pre-wrap}
+#off-fields{display:grid;gap:16px;min-width:0}

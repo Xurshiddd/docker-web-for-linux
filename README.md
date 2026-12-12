@@ -93,3 +93,5 @@ curl http://127.0.0.1:3003/api/health
 ```
 
 Xizmat ishga tushmasa Node versiyasi, Docker ishlashi, `dockerdash` ning Docker guruhiga a’zoligi va katalog huquqlarini tekshiring. HTTPS ishlamasa DNS, Caddy konfiguratsiyasi va 80/443 portlarini tekshiring. Kirish sozlanmagan bo‘lsa yuqoridagi `node auth.js setup` buyrug‘ini bajaring.
+
+Backuplar → **Tashqi saqlash** bo‘limida S3 yoki SFTP manzillarini boshqarish, ulanishni tekshirish, masofadagi fayllarni ko‘rish va serverga yuklab olish mumkin. Lokal fayllarni tanlangan manzilga yuboring yoki jadvalning **Tashqi nusxa** maydonida avtomatik yuborishni yoqing. Navbat panelida transferlar va xatolar ko‘rsatiladi; manzil sozlamalarini o‘zgartirish uchun sudo tasdig‘i talab qilinadi.
