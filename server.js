@@ -29,6 +29,7 @@ function lines(s) { return s.trim() ? s.trim().split('\n').map(x => JSON.parse(x
 function json(res, status, data) { res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(data)); }
 const hostmetrics=require('./hostmetrics'), hostmanage=require('./hostmanage'), {hostExec,hostSpawnArgs}=require('./hostexec');
 const security=require('./security').createSecurity();
+const nginx=require('./nginx').createNginx();
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
 track(hostSampler.load().then(()=>shuttingDown?null:hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message)));
 const hostTimer=setInterval(()=>track(hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message))),15000);
@@ -58,6 +59,7 @@ const server = http.createServer(async (req,res) => {
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(url.pathname.startsWith('/api/nginx')){await nginx.handle(req,res,url,json,auth);return;}
       if(await imageUpdates.handle(req,res,url,json,auth))return;
       if(await uptime.handle(req,res,url,json,auth))return;
       if(await alerts.handle(req,res,url,json,auth))return;
