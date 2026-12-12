@@ -144,8 +144,8 @@ const server = http.createServer(async (req,res) => {
     }
   const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
   if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(data)})}
-  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/offsite.js','/image-updates.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
-  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','offsite.js':'text/javascript','image-updates.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
+  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/gauge.js','/offsite.js','/image-updates.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
+  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','gauge.js':'text/javascript','offsite.js':'text/javascript','image-updates.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
   fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8'});res.end(data)});
   } catch(e) { if(!res.headersSent)json(res,500,{error:e.message});else res.destroy(); }
 });

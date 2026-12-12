@@ -105,3 +105,7 @@ Backuplar → **Tashqi saqlash** bo‘limida S3 yoki SFTP manzillarini boshqaris
 ## Image yangilanishlari
 
 Ishlayotgan konteynerlarning registry manifest digestlari lokal RepoDigest bilan solishtiriladi. Umumiy sahifada natijalar va qo‘lda tekshirish tugmasi mavjud; konteynerlar ro‘yxatida holat, xato sababi va yangilash amali ko‘rsatiladi. Compose xizmatini yangilash pull va up bajaradi; boshqa konteynerlarda image tortilgach konteynerni qo‘lda qayta yaratish kerak. Bu amallar sudo tasdig‘ini talab qiladi. Ogohlantirishlar sozlamalarida image yangilanishi qoidasi sukutda o‘chiq. `IMAGE_UPDATE_INTERVAL_MS` fon tekshiruvi oralig‘ini millisekundlarda belgilaydi (standart 21600000, kamida 60000).
+
+## Spidometrlar
+
+Umumiy va Server sahifalarida CPU, RAM, asosiy disk va mavjud harorat spidometrlarda ko‘rinadi. Serverda yuklama va so‘nggi bir soatga moslanadigan tarmoq tezligi, resurslar tarixida esa tanlangan konteynerlarning joriy CPU va RAM sarfi ko‘rsatiladi. RAM shkalasi serverning umumiy xotirasiga nisbatan; rangli zonalar mavjud yoqilgan ogohlantirish chegaralaridan foydalanadi.

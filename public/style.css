@@ -157,3 +157,22 @@ input[type=checkbox]{accent-color:var(--accent,#2563eb)}
 .offsite-job{display:grid;gap:5px;padding:12px 0;border-top:1px solid var(--border);font-size:12px;overflow-wrap:anywhere}
 .offsite-error{color:var(--danger, #bb4e4e);white-space:pre-wrap}
 #off-fields{display:grid;gap:16px;min-width:0}
+
+.gauge-grid,#overview-server-data{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.gauge-grid{margin-bottom:16px}
+.gauge-card{min-width:0;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);text-align:center}
+.gauge svg{display:block;width:100%;max-width:240px;margin:auto;overflow:visible}
+.gauge-zone{fill:none;stroke-width:7;stroke-linecap:butt}
+.gauge-zone-good{stroke:var(--success)}
+.gauge-zone-warn{stroke:var(--warning)}
+.gauge-zone-bad{stroke:var(--danger)}
+.gauge-tick{stroke:var(--muted);stroke-width:1.2}
+.gauge-scale{fill:var(--muted);font-size:8px;text-anchor:middle;dominant-baseline:middle}
+.gauge-needle,.gauge-hub{fill:var(--text)}
+.gauge-needle{transform-origin:100px 100px;transition:transform 600ms ease-out}
+.gauge-empty .gauge-needle,.gauge-empty .gauge-hub{fill:var(--muted)}
+.gauge-value{fill:var(--text);font-size:17px;font-weight:700;text-anchor:middle}
+.gauge-label{fill:var(--muted);font-size:11px;text-anchor:middle}
+.gauge-extra{min-height:1.4em;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:639px){.host-cards,.gauge-grid,#overview-server-data{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gauge-card{padding:6px}}
+@media(prefers-reduced-motion:reduce){.gauge-needle{transition:none}}
