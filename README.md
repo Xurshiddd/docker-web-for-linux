@@ -14,6 +14,8 @@ Server Panel — bitta egasi uchun Linux server va Docker boshqaruv paneli. Node
 
 ## Xavfsizlik
 
+Audit API `/api/audit?username=login` yozuvlarni foydalanuvchi nomi bo‘yicha filtrlaydi. Ruxsatlar jadvali `permissions.js` da; ko‘p foydalanuvchili autentifikatsiya hali amalga oshirilmagan va mavjud hisob admin sifatida ishlaydi.
+
 Panelga login va parol bilan kiriladi; 2FA yoqilgan bo‘lsa authenticator kodi ham talab qilinadi. Xavfli server amallari uchun 10 daqiqalik sudo rejimi qayta tasdiqlashni talab qiladi. O‘zgartirish so‘rovlarining Origin manzili tekshiriladi, muhim amallar audit jurnaliga yoziladi. Sessiyalar xizmat qayta ishga tushganda tugaydi.
 
 `dockerdash` foydalanuvchisi `docker` guruhida ishlaydi. Docker socket’iga kirish host’dagi root huquqiga teng: panelni faqat ishonchli egasi ishlatsin, kuchli parol va 2FA qo‘llasin, HTTPS ortida saqlasin. Backup va loyiha fayllarida maxfiy ma’lumotlar bo‘lishi mumkin. Host amallari Docker orqali bajariladi.

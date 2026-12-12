@@ -55,14 +55,16 @@ function parseCookies(req) { const out = {}; for (const part of String(req.heade
 function cookie(value, maxAge) { return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${cookieSecure ? '; Secure' : ''}`; }
 
 function audit(req, action, extra = {}) {
-  const line = JSON.stringify({ time: new Date().toISOString(), ip: req ? clientIp(req) : '', action, ...extra }) + '\n';
+  const session = req ? getSession(req) : null;
+  const username = session ? (session.username || loadConfig()?.username || '') : '';
+  const line = JSON.stringify({ time: new Date().toISOString(), ip: req ? clientIp(req) : '', action, ...extra, username: username || extra.username || '' }) + '\n';
   try { require('./log-storage').append(auditFile, line); } catch (e) { console.error('Audit:', e.message); }
 }
-async function readAudit(limit = 300) {
+async function readAudit(limit = 300, username = '') {
   const rows = [];
   for (const file of [auditFile, auditFile + '.1']) {
     if (rows.length >= limit) break;
-    try { const text = await fs.promises.readFile(file, 'utf8'); for (const line of text.trim().split('\n').reverse()) { try { rows.push(JSON.parse(line)); } catch {} if (rows.length >= limit) break; } } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    try { const text = await fs.promises.readFile(file, 'utf8'); for (const line of text.trim().split('\n').reverse()) { try { const row = JSON.parse(line); if (!username || row.username === username) rows.push(row); } catch {} if (rows.length >= limit) break; } } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   return rows;
 }
@@ -79,7 +81,7 @@ function createSession(req, res, ip) {
   failures.delete(ip);
   const token = crypto.randomBytes(32).toString('base64url'), id = crypto.createHash('sha256').update(token).digest('hex');
   sessions.set(id, { created: Date.now(), lastSeen: Date.now(), ip, userAgent: String(req.headers['user-agent'] || '').slice(0, 200) });
-  audit(req, 'login.success');
+  audit(req, 'login.success', { username: loadConfig()?.username || '' });
   res.setHeader('Set-Cookie', cookie(token, SESSION_MAX / 1000));
 }
 function ticketHash(token) { return crypto.createHash('sha256').update(token).digest('hex'); }

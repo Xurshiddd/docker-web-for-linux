@@ -17,6 +17,7 @@ const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const { createMonitor } = require('./monitoring');
 const v2 = require('./v2'), auth = require('./auth'), backups = require('./backups');
+const permissions = require('./permissions');
 const version = require('./package.json').version;
 const containerResources = require('./container-resources');
 const pending = new Set();
@@ -59,6 +60,7 @@ const server = http.createServer(async (req,res) => {
     if(url.pathname.startsWith('/api/auth/')){if(!['GET','HEAD'].includes(req.method)&&auth.getSession(req))auth.audit(req,'api',{method:req.method,path:url.pathname});if(await auth.handle(req,res,url,json))return;return json(res,404,{error:'Topilmadi'})}
     const publicPage=req.method==='GET'&&['/login','/login.js','/style.css','/login.css'].includes(url.pathname);
     if(!publicPage&&!auth.getSession(req)){if(isApi)return json(res,401,{error:'Avval tizimga kiring'});res.writeHead(302,{Location:'/login'});return res.end()}
+    if(isApi && !permissions.allowed(auth.getSession(req)?.role || 'admin', req.method, url.pathname))return json(res,403,{error:'Bu amal uchun ruxsat yo‘q'});
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
@@ -84,7 +86,7 @@ const server = http.createServer(async (req,res) => {
       if(req.method==='GET'&&url.pathname==='/api/host/history'){const range=url.searchParams.get('range')||'1h';if(!['1h','24h','7d'].includes(range))return json(res,400,{error:'Tarix oralig‘i noto‘g‘ri'});return json(res,200,{points:await hostSampler.history(range)})}
       if(req.method==='GET'&&url.pathname==='/api/host/processes'){const sort=url.searchParams.get('sort')||'cpu',limit=url.searchParams.get('limit')||'60';if(!['cpu','mem'].includes(sort)||!/^([1-9]|[1-9][0-9]|100)$/.test(limit))return json(res,400,{error:'Jarayon filtri noto‘g‘ri'});auth.audit(req,'host.processes',{sort,limit:Number(limit)});return json(res,200,{processes:await hostmetrics.processes(sort,Number(limit))})}
       if(req.method==='GET'&&url.pathname==='/api/host/ports'){auth.audit(req,'host.ports',{});return json(res,200,{ports:await hostmetrics.ports()})}
-      if(req.method==='GET'&&url.pathname==='/api/audit')return json(res,200,{entries:await auth.readAudit(300)});
+      if(req.method==='GET'&&url.pathname==='/api/audit')return json(res,200,{entries:await auth.readAudit(300,url.searchParams.get('username')||'')});
       if(req.method==='GET' && url.pathname==='/api/v2/contexts') return json(res,200,{contexts:lines(await docker(['context','ls','--format','{{json .}}'])),selected:process.env.DOCKER_CONTEXT||'default'});
       if(req.method==='POST' && url.pathname==='/api/v2/contexts/select'){
         let body='';for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('So‘rov juda katta')}
@@ -195,6 +197,7 @@ server.on('upgrade',async(req,socket,head)=>{
   if(!allowedOrigins.has(origin)||!auth.getSession(req)){socket.destroy();return}
   const url=new URL(req.url,`http://${host}:${port}`), match=url.pathname.match(/^\/api\/terminal\/([a-f0-9]{12,64})$/);
   const hostTerminal=url.pathname==='/api/host-terminal';
+  if(!permissions.allowed(auth.getSession(req)?.role || 'admin','WS',url.pathname)){socket.destroy();return}
   if(!match&&!hostTerminal){socket.destroy();return}
   if(match)try {const state=await docker(['inspect','--format','{{.State.Running}}',match[1]]);if(state.trim()!=='true'){socket.destroy();return}}
   catch{socket.destroy();return}
