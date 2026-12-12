@@ -184,7 +184,7 @@ function createCerts({ env = process.env, hostExec = defaultHostExec, nginx, aut
     try {
       if (req.method === 'GET' && url.pathname === '/api/certs') {
         const [certificates, host] = await Promise.all([list(), hostRenewal()]);
-        json(res, 200, { certificates, hostRenewal: host, autoRenew: configured && !host });
+        json(res, 200, { certificates, hostRenewal: host, autoRenew: configured && !host, email: env.CERTBOT_EMAIL || '' });
         return true;
       }
       const match = url.pathname.match(/^\/api\/certs\/jobs\/([a-f0-9-]+)$/);

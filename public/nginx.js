@@ -3,6 +3,8 @@
 const nginxPage = $('nginx-page');
 const nginxNav = document.querySelector('[data-tab="nginx"]');
 let nginxFiles = [];
+let nginxTab = 'vhosts';
+let nginxCertificates = [];
 
 api('/api/nginx/status').then(result => {
   nginxNav.hidden = result.mode === 'off';
@@ -12,7 +14,19 @@ async function loadNginx() {
   nginxPage.innerHTML = '<div class="monitor-panel">Yuklanmoqda...</div>';
   try {
     nginxFiles = (await api('/api/nginx')).files;
-    nginxPage.innerHTML = `<div class="monitor-panel"><div class="alert-toolbar"><h2>Virtual hostlar</h2><div><button class="outline" data-nginx-action="test">Konfiguratsiyani tekshirish</button> <button class="primary" data-nginx-action="create">Yangi vhost</button></div></div><div class="table-wrap"><table><thead><tr><th>Fayl</th><th>Domenlar</th><th>Portlar</th><th>SSL</th><th>Proxy</th><th>Holat</th><th>Amallar</th></tr></thead><tbody>${nginxFiles.map((file, i) => `<tr><td>${esc(file.name)}</td><td>${esc(file.serverNames.join(', '))}</td><td>${esc(file.listens.join(', '))}</td><td>${file.ssl ? 'Ha' : 'Yo‘q'}</td><td>${esc(file.proxies.join(', '))}</td><td>${file.enabled ? 'Yoqilgan' : 'O‘chirilgan'}</td><td><div class="actions"><button class="action" data-nginx-action="edit" data-index="${i}">Ko‘rish / tahrirlash</button><button class="action" data-nginx-action="toggle" data-index="${i}">${file.enabled ? 'O‘chirish' : 'Yoqish'}</button><button class="action danger" data-nginx-action="remove" data-index="${i}">Faylni o‘chirish</button></div></td></tr>`).join('')}</tbody></table>${nginxFiles.length ? '' : '<p>Konfiguratsiyalar topilmadi.</p>'}</div></div>`;
+    let certResult;
+    try {
+      certResult = await api('/api/certs');
+      nginxCertificates = certResult.certificates;
+    } catch (error) {
+      nginxCertificates = [];
+      if (nginxTab === 'certs') throw error;
+    }
+    if (nginxTab === 'certs') {
+      renderCerts(certResult);
+      return;
+    }
+    nginxPage.innerHTML = `<div class="alert-tabs"><button class="active" data-nginx-action="vhosts">Virtual hostlar</button><button data-nginx-action="certs">Sertifikatlar</button></div><div class="monitor-panel"><div class="alert-toolbar"><h2>Virtual hostlar</h2><div><button class="outline" data-nginx-action="test">Konfiguratsiyani tekshirish</button> <button class="primary" data-nginx-action="create">Yangi vhost</button></div></div><div class="table-wrap"><table><thead><tr><th>Fayl</th><th>Domenlar</th><th>Portlar</th><th>SSL</th><th>Proxy</th><th>Holat</th><th>Amallar</th></tr></thead><tbody>${nginxFiles.map((file, i) => `<tr><td>${esc(file.name)}</td><td>${esc(file.serverNames.join(', '))}</td><td>${esc(file.listens.join(', '))}</td><td>${file.ssl ? 'Ha' + esc(nginxCertificates.filter(cert => cert.vhosts.some(vhost => vhost.name === file.name && vhost.enabled === file.enabled)).map(cert => ' · ' + certDate(cert.notAfter)).join('')) : 'Yo‘q'}</td><td>${esc(file.proxies.join(', '))}</td><td>${file.enabled ? 'Yoqilgan' : 'O‘chirilgan'}</td><td><div class="actions"><button class="action" data-nginx-action="edit" data-index="${i}">Ko‘rish / tahrirlash</button><button class="action" data-nginx-action="toggle" data-index="${i}">${file.enabled ? 'O‘chirish' : 'Yoqish'}</button><button class="action danger" data-nginx-action="remove" data-index="${i}">Faylni o‘chirish</button></div></td></tr>`).join('')}</tbody></table>${nginxFiles.length ? '' : '<p>Konfiguratsiyalar topilmadi.</p>'}</div></div>`;
   } catch (error) {
     nginxPage.textContent = error.message;
   }
@@ -74,6 +88,11 @@ nginxPage.onclick = async event => {
   const action = button.dataset.nginxAction;
   const file = nginxFiles[Number(button.dataset.index)];
   try {
+    if (action === 'certs' || action === 'vhosts') {
+      nginxTab = action;
+      return await loadNginx();
+    }
+    if (action.startsWith('cert-')) return await certAction(action, button);
     if (action === 'create') return nginxCreate();
     if (action === 'test') {
       const result = await api('/api/nginx/test');

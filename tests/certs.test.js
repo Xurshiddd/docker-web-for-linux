@@ -97,7 +97,7 @@ test('API POST uchun sudo talab etiladi va holat qaytariladi', async () => {
     throw Error('disabled');
   };
   const auth = { requireSudo: () => sudo, audit: (...args) => audit.push(args) };
-  const certs = createCerts({ nginx, hostExec, auth });
+  const certs = createCerts({ nginx, hostExec, auth, env: { CERTBOT_EMAIL: 'admin@example.com' } });
   let response;
   const json = (res, status, data) => { response = { status, data }; };
   let req = Readable.from(['{"all":true}']);
@@ -108,5 +108,5 @@ test('API POST uchun sudo talab etiladi va holat qaytariladi', async () => {
   req = Readable.from([]);
   req.method = 'GET';
   await certs.handle(req, {}, new URL('http://localhost/api/certs'), json);
-  assert.deepEqual(response.data, { certificates: [], hostRenewal: false, autoRenew: true });
+  assert.deepEqual(response.data, { certificates: [], hostRenewal: false, autoRenew: true, email: 'admin@example.com' });
 });
