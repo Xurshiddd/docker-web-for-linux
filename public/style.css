@@ -218,3 +218,9 @@ body[data-role="viewer"] :is([data-action="start"], [data-action="stop"], [data-
 .account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 body:not([data-role="admin"]) :is(#resource-save, #bulk-bar, #overview-backups, #image-update-overview) { display: none !important; }
+
+.token-form, .token-secret { margin: 12px 0; }
+.token-secret:not([hidden]) { display: grid; gap: 8px; }
+.token-secret button { justify-self: start; }
+.token-row { display: grid; gap: 5px; min-width: 0; }
+.token-row button { justify-self: start; }

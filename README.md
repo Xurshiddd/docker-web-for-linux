@@ -162,3 +162,7 @@ curl -X POST -H "Authorization: Bearer ddp_..." https://panel/api/containers/CON
 ```
 
 Asosiy yo‘llar: `GET /api/status`, `POST /api/containers/:id/start`, `/stop`, `/restart`, `GET /api/containers/:id/logs`, `/api/backups`, `/api/host/summary`. Ruxsatlar egasining joriy roliga bog‘liq; `read` token faqat GET va HEAD so‘rovlarini bajaradi. Tokenlar sudo talab qiluvchi amallar, autentifikatsiya, foydalanuvchilar va tokenlarni boshqarish, fayl menejeri (`/api/files`) hamda WebSocket oqimlari uchun ishlamaydi.
+
+## API tokenlar interfeysi
+
+**Profil** oynasida token yaratish, holati va oxirgi foydalanilishini ko‘rish yoki tokenni bekor qilish mumkin. Yaratilgan maxfiy token faqat bir marta ko‘rsatiladi; uni shu payt nusxalang. Admin **Foydalanuvchilar** oynasida barcha foydalanuvchilarning tokenlarini ko‘rishi va bekor qilishi mumkin.
