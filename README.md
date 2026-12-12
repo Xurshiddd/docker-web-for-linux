@@ -144,6 +144,10 @@ Ogohlantirishlar sozlamalarida Telegram, SMTP email va webhook kanallarini yoqin
 
 ## Panel hisoblari
 
-Hisoblar `DATA_DIR/users.json` faylida saqlanadi; eski `auth.json` birinchi ishga tushishda admin hisobiga ko‘chiriladi va `auth.json.migrated` nusxasi saqlanadi. Rollar: `admin`, `operator`, `viewer`. Har bir hisob uchun 2FA majburiy. Taklif havolasi 24 soat amal qiladi va bir marta ishlatiladi; havolani faqat ishonchli kanal orqali yuboring. `PUBLIC_ORIGIN` taklif havolasining asosiy manzilini belgilaydi. Taklifni qabul qilish API orqali mavjud; uning interfeysi keyingi bosqichda qo‘shiladi.
+Hisoblar `DATA_DIR/users.json` faylida saqlanadi; eski `auth.json` birinchi ishga tushishda admin hisobiga ko‘chiriladi va `auth.json.migrated` nusxasi saqlanadi. Rollar: `admin`, `operator`, `viewer`. Har bir hisob uchun 2FA majburiy. Taklif havolasi 24 soat amal qiladi va bir marta ishlatiladi; havolani faqat ishonchli kanal orqali yuboring. `PUBLIC_ORIGIN` taklif havolasining asosiy manzilini belgilaydi. Taklif havolasi orqali foydalanuvchi parolini va 2FA kalitini sozlaydi.
 
 Birinchi hisob `node auth.js setup` bilan yaratiladi. Keyingi hisoblar `node auth.js add-user LOGIN ROLE` orqali qo‘shiladi. `list-users`, `set-role LOGIN ROLE`, `disable LOGIN`, `enable LOGIN`, `reset-password LOGIN`, `reset-2fa LOGIN` buyruqlari mavjud. API orqali hisoblarni boshqarish faqat sudo rejimidagi admin uchun ochiq. Rol yoki blok holati keyingi so‘rovda darhol tekshiriladi.
+
+## Hisoblar interfeysi
+
+Hisob menyusidagi **Foydalanuvchilar** orqali admin sudo tasdig‘i bilan hisob yaratadi va bir martalik taklif havolasini nusxalaydi, rollar va sessiyalarni boshqaradi. **Profil** sahifasida har bir foydalanuvchi parolini o‘zgartirishi va sessiyalarini ko‘rishi mumkin. Audit jurnalini login bo‘yicha filtrlash mumkin. Menyular serverdagi rol ruxsatlariga mos ko‘rsatiladi.

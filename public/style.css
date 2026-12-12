@@ -211,3 +211,10 @@ input[type=checkbox]{accent-color:var(--accent,#2563eb)}
 @media (max-width: 600px) { .files-toolbar > button, .files-upload-label { flex: 1 1 auto; } .files-table { min-width: 850px; } }
 .files-more{position:relative;display:inline-block}.files-more>summary{list-style:none;cursor:pointer}.files-more>summary::-webkit-details-marker{display:none}.files-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;display:grid;gap:var(--space-1);min-width:190px;padding:var(--space-1);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-md)}.files-menu .action{justify-content:flex-start;width:100%;text-align:left}
 .cron-command{white-space:pre-wrap;word-break:break-all;font-size:12px}
+
+/* Rolga mos ko‘rinish: asosiy ruxsat tekshiruvi serverda bajariladi. */
+body:not([data-role="admin"]) :is([data-tab="security"], [data-tab="nginx"], [data-tab="alerts"], [data-tab="files"], [data-tab="journal"], [data-tab="networks"], [data-tab="backups"], #audit-open, #settings-open, #context-open, [data-menu-action="settings-open"], [data-menu-action="context-open"], #notifications-open, #host-terminal-open, #compose-open, #container-open, #pull-open, #network-create, #backup-create, #image-update-check, #overview-alerts, #overview-backups-open, #host-processes [data-host-signal], [data-action="terminal"], [data-action="remove"], [data-compose-edit], [data-image-update], [data-volume-browse], .container-select, [data-storage], #cron-segment, [data-service-action], .port-open) { display: none !important; }
+body[data-role="viewer"] :is([data-action="start"], [data-action="stop"], [data-action="restart"], [data-action="logs"], [data-project-backup], [data-project-action], [data-project-logs]) { display: none !important; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+body:not([data-role="admin"]) :is(#resource-save, #bulk-bar, #overview-backups, #image-update-overview) { display: none !important; }

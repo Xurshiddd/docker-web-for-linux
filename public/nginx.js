@@ -6,7 +6,8 @@ let nginxFiles = [];
 let nginxTab = 'vhosts';
 let nginxCertificates = [];
 
-api('/api/nginx/status').then(result => {
+adminOnly(() => api('/api/nginx/status')).then(result => {
+  if (!result) return;
   nginxNav.hidden = result.mode === 'off';
 }).catch(() => {});
 

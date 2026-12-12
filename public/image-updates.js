@@ -21,6 +21,7 @@ function imageUpdateMarkup(id) {
 }
 
 async function loadImageUpdates(redraw = true) {
+  if ((await currentUserPromise.catch(() => ({}))).role !== 'admin') return;
   imageUpdates = await api('/api/image-updates');
   const count = imageUpdates.items.filter(item => item.status === 'update').length;
   $('image-update-overview').textContent = `${count} ta konteynerda yangilanish bor${imageUpdates.checkedAt ? ' · ' + fmtDate(imageUpdates.checkedAt) : ' · hali tekshirilmagan'}`;
