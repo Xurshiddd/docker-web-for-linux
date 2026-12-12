@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+'use strict';
+const fs = require('fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_DOCKER_LOG, JSON.stringify(args) + '\n');
+const responses = JSON.parse(fs.readFileSync(process.env.FAKE_DOCKER_RESPONSES, 'utf8'));
+const key = Object.keys(responses).sort((a, b) => b.length - a.length)
+  .find(prefix => args.join(' ') === prefix || args.join(' ').startsWith(prefix + ' '));
+if (key) process.stdout.write(responses[key]);

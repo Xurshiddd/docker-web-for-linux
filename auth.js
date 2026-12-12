@@ -13,6 +13,8 @@ const { clientIp } = require('./ipfilter');
 
 const sessions = new Map(), failures = new Map(), tickets = new Map();
 const TICKET_LIFETIME = 5 * 60e3;
+const configuredSudoMs = Number(process.env.SUDO_DURATION_MS);
+const SUDO_DURATION = Number.isSafeInteger(configuredSudoMs) && configuredSudoMs > 0 && configuredSudoMs <= 600000 ? configuredSudoMs : 600000;
 let lastTotpStep = 0;
 
 function loadConfig() { try { return JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { return null; } }
@@ -156,7 +158,7 @@ async function handle(req, res, url, json) {
       if(config?.totpSecret) ok=typeof b.code==='string'&&/^\d{6}$/.test(b.code)&&verifyTotp(config.totpSecret,b.code);
       else ok=typeof b.password==='string'&&b.password.length<=1024&&verifyPassword(b.password,config?.passwordHash);
       if(!ok){recordFailure(ip);audit(req,'sudo.failed');return json(res,401,{error:'Tasdiqlash ma’lumoti noto‘g‘ri'}),true}
-      failures.delete(ip);const sudoUntil=Date.now()+600000;sessions.get(s.id).sudoUntil=sudoUntil;audit(req,'sudo.granted');return json(res,200,{ok:true,sudoUntil}),true;
+      failures.delete(ip);const sudoUntil=Date.now()+SUDO_DURATION;sessions.get(s.id).sudoUntil=sudoUntil;audit(req,'sudo.granted');return json(res,200,{ok:true,sudoUntil}),true;
     }
     if (url.pathname === '/api/auth/sessions' && req.method === 'GET') { const now=Date.now();const list=[];for(const [id,v] of sessions){if(now-v.lastSeen>SESSION_IDLE||now-v.created>SESSION_MAX){sessions.delete(id);continue}list.push({id:id.slice(0,8),created:v.created,lastSeen:v.lastSeen,ip:v.ip,userAgent:v.userAgent,current:id===s.id})}return json(res,200,{sessions:list}),true; }
     if (url.pathname === '/api/auth/sessions/revoke' && req.method === 'POST') {const b=await readJson(req);if(typeof b.id!=='string'||!/^[a-f0-9]{8}$/.test(b.id))return json(res,400,{error:'Sessiya identifikatori noto‘g‘ri'}),true;const matches=[...sessions.keys()].filter(id=>id.startsWith(b.id));if(matches.length!==1)return json(res,409,{error:'Sessiya topilmadi yoki identifikator noaniq'}),true;sessions.delete(matches[0]);audit(req,'session.revoke',{id:b.id});return json(res,200,{ok:true}),true;}

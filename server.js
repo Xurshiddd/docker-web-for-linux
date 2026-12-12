@@ -130,7 +130,7 @@ const server = http.createServer(async (req,res) => {
       const match = url.pathname.match(/^\/api\/(containers|images|volumes)\/([^/]+)\/(start|stop|restart|remove|logs)$/);
       if (match) {
         const [,type,raw,action] = match; const id = decodeURIComponent(raw);
-        if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(id)) throw Error('Noto‘g‘ri identifikator');
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$/.test(id)) return json(res,400,{error:'Noto‘g‘ri identifikator'});
         if (type === 'containers' && action === 'logs' && req.method === 'GET') return json(res,200,{output:await docker(['logs','--timestamps','--tail','200',id])});
         if (req.method !== 'POST') return json(res,405,{error:'Method not allowed'});
         const commands = {containers:{start:['start'],stop:['stop'],restart:['restart'],remove:['rm']},images:{remove:['image','rm']},volumes:{remove:['volume','rm']}};
@@ -172,7 +172,7 @@ server.on('upgrade',async(req,socket,head)=>{
     ws.on('close',()=>{if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});cleanup()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
-server.listen(port,host,()=>{alerts.start();backupScheduler.start();console.log(`Docker Dashboard: http://${host}:${port}`)});
+server.listen(port,host,()=>{alerts.start();backupScheduler.start();console.log(`Docker Dashboard: http://${host}:${server.address().port}`)});
 
 async function shutdown() {
   if (shuttingDown) return;
