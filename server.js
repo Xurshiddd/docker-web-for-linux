@@ -31,6 +31,7 @@ const hostmetrics=require('./hostmetrics'), hostmanage=require('./hostmanage'), 
 const security=require('./security').createSecurity();
 const nginx=require('./nginx').createNginx();
 const files=require('./files').createFiles();
+const cron=require('./cron').createCron({dir:auth.dataDir});
 const hostSampler=hostmetrics.createSampler(auth.dataDir);
 track(hostSampler.load().then(()=>shuttingDown?null:hostSampler.sample()).catch(e=>console.error('Host monitoring:',e.message)));
 const hostTimer=setInterval(()=>track(hostSampler.sample().catch(e=>console.error('Host monitoring:',e.message))),15000);
@@ -61,6 +62,7 @@ const server = http.createServer(async (req,res) => {
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(await cron.handle(req,res,url,json,auth))return;
       if(await files.handle(req,res,url,json,auth))return;
       if(url.pathname.startsWith('/api/nginx')){await nginx.handle(req,res,url,json,auth);return;}
       if(await certs.handle(req,res,url,json))return;
