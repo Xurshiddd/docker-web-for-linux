@@ -1,0 +1,30 @@
+name: CI
+
+# Kali'dagi self-hosted runner'da ishlaydi (GitHub bepul daqiqalari tugagan).
+# Repo ochiq (public): begona fork PR'lar runner'da kod ishga tushira olmasligi
+# uchun pull_request trigger'i ATAYIN qo'yilmagan — faqat push va qo'lda ishga tushirish.
+on:
+  push:
+    branches: [main, improvements]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: [self-hosted, kali]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Format tekshiruvi
+        run: npx --yes prettier@3 --check .
+      - name: Testlar
+        run: npm test
