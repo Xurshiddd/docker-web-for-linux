@@ -38,6 +38,7 @@ const alerts=require('./alerts').createAlerts(auth.dataDir,{
   containers:async()=>{const containers=lines(await docker(['ps','-a','--format','{{json .}}'])).map(c=>({...c,HealthStatus:c.HealthStatus||(/\(unhealthy\)/i.test(c.Status||'')?'unhealthy':/\(healthy\)/i.test(c.Status||'')?'healthy':'')}));const want=containers.filter(c=>c.State==='running'||c.State==='exited'),apply=info=>{const c=want.find(x=>info.Id&&info.Id.startsWith(x.ID));if(!c)return;if(Number.isFinite(info.RestartCount))c.RestartCount=info.RestartCount;c.InspectState=info.State};const fmt='{"Id":{{json .Id}},"RestartCount":{{json .RestartCount}},"State":{{json .State}}}';for(let i=0;i<want.length;i+=100){const ids=want.slice(i,i+100).map(c=>c.ID);try{lines(await docker(['inspect','-f',fmt,...ids])).forEach(apply)}catch{await Promise.all(ids.map(async id=>{try{lines(await docker(['inspect','-f',fmt,id])).forEach(apply)}catch{}}))}}return {containers,events:monitor.snapshot().events}},
   systemd:()=>hostmanage.services(),ssh:()=>security.ssh(10/1440),uptime:()=>uptime.list(),updates:()=>security.updates(),onBackupFinished:backups.onJobFinished
 });
+const imageUpdates=require('./image-updates').createImageUpdates({dir:auth.dataDir,docker,hostExec,alerts});
 const offsite=require('./offsite').createOffsite({dir:auth.dataDir,auth,alerts});
 const backupScheduler=require('./backup-schedule').createScheduler({dir:auth.dataDir,backups,auth,docker,lines,alerts,offsite});
 track(monitor.sample());
@@ -56,6 +57,7 @@ const server = http.createServer(async (req,res) => {
     if(isApi && !['GET','HEAD'].includes(req.method))auth.audit(req,'api',{method:req.method,path:url.pathname});
     if(isApi){
       if(url.pathname==='/api/security/updates' && url.searchParams.has('refresh') && !allowedOrigins.has(origin) && !(origin===undefined && req.headers['sec-fetch-site']==='same-origin'))return json(res,403,{error:'Origin ruxsat etilmagan'});
+      if(await imageUpdates.handle(req,res,url,json,auth))return;
       if(await uptime.handle(req,res,url,json,auth))return;
       if(await alerts.handle(req,res,url,json,auth))return;
       if(await security.handle(req,res,url,json,auth))return;
@@ -142,8 +144,8 @@ const server = http.createServer(async (req,res) => {
     }
   const assets={'/vendor/xterm.js':['@xterm/xterm/lib/xterm.js','text/javascript'],'/vendor/xterm.css':['@xterm/xterm/css/xterm.css','text/css'],'/vendor/xterm-addon-fit.js':['@xterm/addon-fit/lib/addon-fit.js','text/javascript']};
   if(req.method==='GET' && assets[url.pathname]){const [asset,type]=assets[url.pathname];return fs.readFile(path.join(__dirname,'node_modules',asset),(err,data)=>{if(err){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(data)})}
-  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/offsite.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
-  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','offsite.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
+  if(req.method !== 'GET' || !['/','/index.html','/style.css','/app.js','/offsite.js','/image-updates.js','/login','/login.js','/login.css'].includes(url.pathname)) {res.writeHead(404); return res.end('Not found');}
+  const name = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1); const types = {'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','offsite.js':'text/javascript','image-updates.js':'text/javascript','login.html':'text/html','login.js':'text/javascript','login.css':'text/css'};
   fs.readFile(path.join(__dirname,'public',name),(err,data)=>{if(err){res.writeHead(404);return res.end();} res.writeHead(200,{'Content-Type':types[name]+'; charset=utf-8'});res.end(data)});
   } catch(e) { if(!res.headersSent)json(res,500,{error:e.message});else res.destroy(); }
 });
@@ -172,19 +174,19 @@ server.on('upgrade',async(req,socket,head)=>{
     ws.on('close',()=>{if(hostTerminal)auth.audit(req,'host_terminal.close',{duration:Date.now()-started});cleanup()});ws.on('error',()=>{try{terminal.kill()}catch{}removeHost()});
   });
 });
-server.listen(port,host,()=>{alerts.start();backupScheduler.start();console.log(`Docker Dashboard: http://${host}:${server.address().port}`)});
+server.listen(port,host,()=>{alerts.start();backupScheduler.start();imageUpdates.start();console.log(`Docker Dashboard: http://${host}:${server.address().port}`)});
 
 async function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
   const hard = setTimeout(()=>process.exit(1), 10000); hard.unref();
   clearInterval(hostTimer); clearInterval(monitorTimer);
-  alerts.stop(); uptime.close(); backupScheduler.stop();
+  alerts.stop(); imageUpdates.stop(); uptime.close(); backupScheduler.stop();
   const closed = new Promise(resolve=>server.close(resolve));
   server.closeIdleConnections?.();
   for (const ws of sockets.clients) { ws.cleanupTerminal?.(); ws.terminate(); }
   await closed;
-  await Promise.allSettled([alerts.drain(), uptime.drain(), backups.drain(), offsite.drain(), ...pending]);
+  await Promise.allSettled([alerts.drain(), imageUpdates.drain(), uptime.drain(), backups.drain(), offsite.drain(), ...pending]);
   await backupScheduler.drain();
   while (pending.size) await Promise.allSettled([...pending]);
   clearTimeout(hard);
